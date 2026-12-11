@@ -6,6 +6,7 @@ export const SYSTEM_NEWS = [
   { at: '2026-12-11T00:02:00Z', text: 'UI+ names stand out above smaller supporting text' },
   { at: '2026-12-11T00:01:00Z', text: 'SHOW A/B AS: NAME + FREQ shows both on separate rows' },
   { at: '2026-12-11T00:00:00Z', text: 'Optional UI+ font: 12-character names on one line' },
+  { at: '2026-12-11T00:00:00Z', text: 'Hold * to lock the keys, hold # to scan' },
   { at: '2026-12-10T23:00:00Z', text: 'Key help is a table; UP and DOWN scroll it' },
   { at: '2026-12-10T20:00:00Z', text: 'WATCH MODE: show one VFO, or both' },
   { at: '2026-12-10T20:00:00Z', text: 'Apps can send tones and offer button shortcuts' },

@@ -83,6 +83,7 @@ and select `NAME + FREQ` to use the reviewed layout.
 
 ## Buttons
 
+- [x] Merge upstream PR #56 (`b6038d0`): hold `*` to lock/unlock, hold `#` to scan; merged UI+ hardware testing remains pending.
 - [ ] Record each incorrect physical button: current action, expected action, short press and long press.
 - [ ] Compare the installed build with current upstream fixes before changing mappings.
 - [ ] Correct confirmed mappings and keep the button help consistent.

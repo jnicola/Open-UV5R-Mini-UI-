@@ -78,7 +78,7 @@ lowercase, single/dual layouts, receive-only icons, typed frequency entry, and p
 NRF builds with the font off/on and NRFB with the font on plus debugging linked with every default feature enabled,
 including the FM and Bluetooth SDK libraries, using the project's WebAssembly pi32v2 toolchain.
 
-With NAME + FREQ and compact supporting text, NRF uses 214,660 bytes without the optional fonts and
+After merging upstream's keypad fix, NRF uses 214,676 bytes without the optional fonts and
 216,308 with them and rounded badges; NRFB with the fonts and debugging uses 216,852 of 311,296 bytes.
 The combined image has fixed module positions, so its file size
 does not show this increase. These figures apply to this working tree based on `6c43763`, not every future build.

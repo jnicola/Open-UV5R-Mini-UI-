@@ -4,6 +4,12 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+UI+ upstream keypad merge (`b6038d0`, PR #56): NRF fonts-off/on and NRFB debug target links passed with the
+default features and SDK libraries. Both UI preview suites passed; the NAME + FREQ images match the committed
+UI+ previews byte for byte. `make check` still stops at the existing macOS `.ram2.appdata` section error.
+The keypad emulator test could not run here: the ISA checkout and ELF artifacts are missing. Upstream's checked
+hardware result below belongs to Sean's NRF; this merged UI+ build still needs its own radio check.
+
 ## UI+ optional 9×12 font (2026-12-10)
 
 Host previews and NRF/NRFB target links passed; no radio test yet. Build with `ENABLE_UI_PLUS_FONT=1`.
@@ -182,6 +188,7 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] MENU → SYSTEM: BATTERY, BAT SAVE, SLEEP, LOCK PTT, = PRESS, = DOUBLE, = HOLD keep what they were set to before this build, change, and stay after off and on (their code was rewritten for the Tools tab)
 - [ ] MENU → SYSTEM → BUTTON MAP: opens, EXIT goes back to its row; = PRESS, = DOUBLE, = HOLD are as they were set before this build
 - [ ] BUTTON MAP: an app on LAMP PRESS, A/B HOLD, V/M HOLD, MENU HOLD and the = keys opens; still set after off and on
+- [x] Hold `*` 1 s: keys lock, and again unlocks (main screen, menu, in an app). Hold `#` on the main screen: scan. Tap `*`: W/N. Tap `#`: F (Sean, NRF, 2026-12-10: works)
 - [ ] BUTTON MAP: A/B, V/M and MENU tapped work as before, also with a hold set; the flashlight key held is still the help page
 - [ ] BUTTON MAP: MONITOR on a hold is open while the key is down; with an action on LAMP PRESS the light still works in apps and menus
 - [ ] 840–1300 MHz: type `1296*5` MENU, 915000, 840000; UP over 660 goes to 840; something strong is heard (a 900 MHz signal near by); PTT there is refused
