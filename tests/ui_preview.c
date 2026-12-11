@@ -13,6 +13,10 @@
 #include "app/app.h"
 #include "app/keys.h"
 #include "driver/system.h"
+#if UI_PLUS_FONT
+#include "ui/font9x12.h"
+#include "ui/font6x6.h"
+#endif
 
 bool test_pins[128];
 static uint16_t fb[LCD_HEIGHT][LCD_WIDTH];
@@ -763,6 +767,179 @@ int main(int argc, char **argv)
 		}
 	}
 
+	/* NAME + FREQ: full names and precise frequencies, with the zone in the header. */
+	{
+		UiMain_t n = {0};
+		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+		side(&n.side[0], 14652000u, "001 LOCAL", UI_TONE_NONE, "");
+		side(&n.side[1], 44600625u, "002 LOCAL", UI_TONE_CTCSS, "88.5");
+		strcpy(n.side[0].big, "NORTH COUNTY");
+		strcpy(n.side[1].big, "SIMPLEX");
+		n.side[0].name_freq = n.side[1].name_freq = true;
+		n.side[0].squelch = n.side[1].squelch = 3;
+		n.battery = 4;
+		UI_MainDraw(&n, true);
+		snprintf(path, sizeof path, "%s/main_name_freq.ppm", dir);
+		dump(path);
+		/* Switching formats, sides, colors, icons and typing must equal a fresh redraw. */
+		for (unsigned single = 0; single < 2; single++)
+			for (unsigned active = 0; active < 2; active++)
+				for (unsigned k = 0; k < 16; k++) {
+					n.single = single; n.active = active;
+					n.side[0].name_freq = k & 1;
+					n.side[1].name_freq = !(k & 2);
+					n.side[0].rx_only = n.side[1].rx_only = !!(k & 4);
+					n.side[0].state = n.side[1].state = k % 3;
+					strcpy(n.side[0].big, k & 2 ? "SHORT" : "NORTH COUNTY");
+					strcpy(n.entry, k & 8 ? "146.52000" : "");
+					UI_MainDraw(&n, false);
+					memcpy(keep, fb, sizeof fb);
+					UI_MainDraw(&n, true);
+					if (memcmp(keep, fb, sizeof fb)) {
+						printf("NAME + FREQ redraw differs: single=%u active=%u scene=%u\n", single, active, k);
+						bad++;
+					}
+				}
+		n.entry[0] = 0;
+		n.side[0].name_freq = n.side[1].name_freq = true;
+		UI_MainDraw(&n, true);
+		snprintf(path, sizeof path, "%s/main_name_freq_single.ppm", dir);
+		dump(path);
+	}
+#if UI_PLUS_FONT
+	/* Compact text keeps its six-pixel advance, clips full cells and erases its spacing pixels. */
+	{
+		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+		drawn = 0;
+		if (UI_PrintString6x6("AB", 122, 122, COLOR_TEXT, COLOR_BG) != 128 || drawn != 36) bad++;
+		drawn = 0;
+		if (UI_PrintString6x6("A", 123, 122, COLOR_TEXT, COLOR_BG) != 123 || drawn) bad++;
+		if (UI_PrintString6x6("A", 10, 123, COLOR_TEXT, COLOR_BG) != 10 || drawn) bad++;
+		if (UI_PrintString6x6("", 10, 10, COLOR_TEXT, COLOR_BG) != 10 || drawn) bad++;
+		/* Badges must fit as a whole, including their border, and round all four corners. */
+		if (UI_PrintBadge6x6("AB", 119, 121, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 119 || drawn) bad++;
+		if (UI_PrintBadge6x6("A", 119, 122, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 119 || drawn) bad++;
+		if (UI_PrintBadge6x6("", 10, 10, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 10 || drawn) bad++;
+		if (UI_PrintBadge6x6("A", 119, 121, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 128) bad++;
+		if (fb[121][119] != COLOR_BG || fb[121][127] != COLOR_BG || fb[127][119] != COLOR_BG
+		    || fb[127][127] != COLOR_BG || fb[121][120] != COLOR_INFO || fb[127][120] != COLOR_INFO) bad++;
+		UI_PrintString6x6("Abz?", 0, 0, COLOR_TEXT, COLOR_BG);
+		memcpy(keep, fb, sizeof fb);
+		UI_PrintString6x6("aBZ\xff", 0, 0, COLOR_TEXT, COLOR_BG);
+		if (memcmp(keep, fb, sizeof fb)) bad++;
+		UI_PrintString6x6(" ", 0, 0, COLOR_TEXT, COLOR_BG);
+		for (unsigned y = 0; y < 6; y++)
+			for (unsigned x = 0; x < 6; x++)
+				if (fb[y][x] != COLOR_BG) bad++;
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_PrintString("UI+ 6X6 GLYPHS", 2, 0, COLOR_ACCENT, COLOR_BG, 1);
+		for (unsigned row = 0; row < 8; row++) {
+			char text[9];
+			for (unsigned col = 0; col < 8; col++) text[col] = (char)(32 + row * 8 + col);
+			text[8] = 0;
+			UI_PrintString6x6(text, 10, (uint8_t)(14 + row * 10), COLOR_TEXT, COLOR_BG);
+		}
+		UI_PrintString6x6("001 LOCAL 146.52000", 10, 100, COLOR_DIM, COLOR_BG);
+		UI_PrintString6x6("FM W L SQ3 CT 88.5", 10, 112, COLOR_INFO, COLOR_BG);
+		UI_PrintBadge6x6("FM", 10, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
+		UI_PrintBadge6x6("W", 28, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
+		UI_PrintBadge6x6("L", 40, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
+		UI_PrintBadge6x6("SQ3", 52, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
+		snprintf(path, sizeof path, "%s/font_compact.ppm", dir);
+		dump(path);
+	}
+	/* Exercise the real renderer at the right/bottom edges and check its fallback rules. */
+	{
+		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		if (UI_PrintString9x12("ABCDEFGHIJKL", 10, 116, COLOR_TEXT, COLOR_BG) != 118)
+			bad++;
+		drawn = 0;
+		if (UI_PrintString9x12("AB", 119, 116, COLOR_TEXT, COLOR_BG) != 128 || drawn != 108)
+			bad++;
+		drawn = 0;
+		if (UI_PrintString9x12("A", 120, 116, COLOR_TEXT, COLOR_BG) != 120 || drawn)
+			bad++;
+		if (UI_PrintString9x12("A", 10, 117, COLOR_TEXT, COLOR_BG) != 10 || drawn)
+			bad++;
+		if (UI_PrintString9x12("", 10, 10, COLOR_TEXT, COLOR_BG) != 10 || drawn)
+			bad++;
+		UI_PrintString9x12("Abz?", 0, 0, COLOR_TEXT, COLOR_BG);
+		memcpy(keep, fb, sizeof fb);
+		UI_PrintString9x12("aBZ\xff", 0, 0, COLOR_TEXT, COLOR_BG);
+		if (memcmp(keep, fb, sizeof fb))
+			bad++;
+		/* Space is opaque, including the right and bottom spacing pixels. */
+		UI_PrintString9x12(" ", 0, 0, COLOR_TEXT, COLOR_BG);
+		for (unsigned y = 0; y < 12; y++)
+			for (unsigned x = 0; x < 9; x++)
+				if (fb[y][x] != COLOR_BG) bad++;
+
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_PrintString("UI+ 9X12 GLYPHS", 2, 0, COLOR_ACCENT, COLOR_BG, 1);
+		for (unsigned row = 0; row < 8; row++) {
+			char text[9];
+			for (unsigned col = 0; col < 8; col++) text[col] = (char)(32 + row * 8 + col);
+			text[8] = 0;
+			UI_PrintString9x12(text, 10, (uint8_t)(14 + row * 14), COLOR_TEXT, COLOR_BG);
+		}
+		snprintf(path, sizeof path, "%s/font_glyphs.ppm", dir);
+		dump(path);
+		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
+		UI_PrintString("CURRENT 6X8", 2, 0, COLOR_ACCENT, COLOR_BG, 1);
+		UI_PrintString("NORTH COUNTY", 10, 12, COLOR_TEXT, COLOR_BG, 1);
+		UI_PrintString("CURRENT 12X16", 2, 30, COLOR_ACCENT, COLOR_BG, 1);
+		UI_PrintString("NORTH RPT", 10, 42, COLOR_TEXT, COLOR_BG, 2);
+		UI_PrintString("UI+ 9X12 / 12 CHARS", 2, 67, COLOR_ACCENT, COLOR_BG, 1);
+		UI_PrintString9x12("NORTH COUNTY", 10, 80, COLOR_TEXT, COLOR_BG);
+		UI_PrintString9x12("146.520 0123", 10, 99, COLOR_TEXT, COLOR_BG);
+		snprintf(path, sizeof path, "%s/font_comparison.ppm", dir);
+		dump(path);
+
+		/* Long/short/frequency/typing changes, both layouts, both icon positions. */
+		UiMain_t n = {0};
+		side(&n.side[0], 14652000u, "001 146.520", UI_TONE_NONE, "");
+		side(&n.side[1], 44200000u, "002 442.000", UI_TONE_NONE, "");
+		strcpy(n.side[0].big, "NORTH COUNTY");
+		strcpy(n.side[1].big, "SEATTLE-RPTR");
+		n.battery = 4;
+		UI_MainDraw(&n, true);
+		snprintf(path, sizeof path, "%s/main_names_12.ppm", dir);
+		dump(path);
+		const char *const names[] = {"ABCDEFGHIJKL", "SHORT", "0123456789", "", "NORTH COUNTY"};
+		for (unsigned single = 0; single < 2; single++)
+			for (unsigned rx = 0; rx < 2; rx++)
+				for (unsigned k = 0; k < 5; k++) {
+					n.single = single; n.active = k % 2;
+					n.side[0].rx_only = rx; n.side[1].rx_only = rx;
+					strcpy(n.side[0].big, names[k]);
+					strcpy(n.side[1].big, names[4 - k]);
+					UI_MainDraw(&n, false);
+					memcpy(keep, fb, sizeof fb);
+					UI_MainDraw(&n, true);
+					if (memcmp(keep, fb, sizeof fb)) {
+						printf("font transition differs: single=%u rx=%u name=%u\n", single, rx, k);
+						bad++;
+					}
+					strcpy(n.entry, "146.52000");
+					UI_MainDraw(&n, false);
+					memcpy(keep, fb, sizeof fb);
+					UI_MainDraw(&n, true);
+					if (memcmp(keep, fb, sizeof fb)) {
+						printf("entry mismatch: single=%u rx=%u name=%u\n", single, rx, k);
+						bad++;
+					}
+					n.entry[0] = 0;
+					UI_MainDraw(&n, false);
+					memcpy(keep, fb, sizeof fb);
+					UI_MainDraw(&n, true);
+					if (memcmp(keep, fb, sizeof fb)) {
+						printf("exit entry mismatch: single=%u rx=%u name=%u\n", single, rx, k);
+						bad++;
+					}
+				}
+	}
+#endif
 	if (bad) {
 		printf("FAIL: %u pixels or windows off the screen\n", bad);
 		return 1;

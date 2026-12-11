@@ -4,6 +4,24 @@ What is written but nobody has tried on a radio yet, as of 2026-11-30. Tick a bo
 
 Transmit tests: into a dummy load or on a band you may use, lowest power.
 
+## UI+ optional 9×12 font (2026-12-10)
+
+Host previews and NRF/NRFB target links passed; no radio test yet. Build with `ENABLE_UI_PLUS_FONT=1`.
+
+- [ ] Read 10–12-character names at a glance on the physical LCD, including O/0, I/1, M/W and punctuation.
+- [ ] Change between long names, short names and frequencies in single and dual VFO layouts; no leftover pixels.
+- [ ] Check receive-only icons, A/B selection, receive/transmit colors and typed frequency entry.
+- [ ] Remote `!screen` retains all characters; `!pic` matches the physical screen.
+
+## UI+ NAME + FREQ (2026-12-10)
+
+- [ ] SHOW A AS / SHOW B AS offer NAME, CH #, FREQ, NAME + FREQ in that order; existing choices survive the update.
+- [ ] A/B selections persist independently after power-off and match the connected settings/codeplug editor.
+- [ ] NAME + FREQ shows the full name and frequency with a zone selected, in single and dual layouts.
+- [ ] UI+ 6×6 supporting text stays readable on the physical LCD; channel names attract attention first.
+- [ ] Compact rounded FM/W/L/SQ badges remain readable with long tones and on the inactive side.
+- [ ] Unnamed channels show their number; VFO mode, receive-only icons and frequency entry remain usable.
+
 ## 1. First: the new start-up (do this before anything else)
 
 For a radio that has not run an image in parts (core, system, apps) before. It runs on one radio. **If the core doesn't start, the cable update may not work either and the only way back is the case-open rescue.** Have the rescue wires and a full backup ready. This build needs one full flash; after that updates go in parts.

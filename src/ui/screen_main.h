@@ -6,6 +6,9 @@
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
  * With `single` set only the active side is shown, in the middle of the screen, with more room between its rows.
+ * NAME + FREQ keeps the number/zone in the header and draws the full name above the frequency. The name uses
+ * the optional 9x12 font, or the existing 6x8 font when that asset is not built in.
+ * With UI+ fonts, supporting text is 6x6; status tags have optional compact rounded badges.
  *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
@@ -26,13 +29,14 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 typedef struct {
 	uint32_t freq;          /* receive frequency, 10 Hz units */
 	char     big[13];       /* shown instead of the frequency when set (channel name or number): large up to 9
-	                         * characters, longer on two smaller lines */
+	                         * characters, longer on two smaller lines (one 9x12 line with UI_PLUS_FONT) */
 	char     label[13];     /* small text by the badge: channel name or "CH-012"; "" shows "VFO" */
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */
 	uint8_t  tone_kind;     /* UI_TONE_* */
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
 	bool     narrow, high_power;
+	bool     name_freq;     /* full channel name and frequency on separate rows, with number/zone above */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
 	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */

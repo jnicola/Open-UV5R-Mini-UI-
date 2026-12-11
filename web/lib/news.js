@@ -2,6 +2,10 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-11T00:03:00Z', text: 'UI+ small status text has rounded badges again' },
+  { at: '2026-12-11T00:02:00Z', text: 'UI+ names stand out above smaller supporting text' },
+  { at: '2026-12-11T00:01:00Z', text: 'SHOW A/B AS: NAME + FREQ shows both on separate rows' },
+  { at: '2026-12-11T00:00:00Z', text: 'Optional UI+ font: 12-character names on one line' },
   { at: '2026-12-10T23:00:00Z', text: 'Key help is a table; UP and DOWN scroll it' },
   { at: '2026-12-10T20:00:00Z', text: 'WATCH MODE: show one VFO, or both' },
   { at: '2026-12-10T20:00:00Z', text: 'Apps can send tones and offer button shortcuts' },

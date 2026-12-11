@@ -4,6 +4,7 @@ draws as PNGs (4x size) into build/ui/, to look at before anything goes on a rad
 
   python tests/ui_preview.py
   python tests/ui_preview.py --screenshots     # also copy them to docs/screenshots/ (README pictures)
+  python tests/ui_preview.py --font9x12        # optional font, tests and previews in build/ui-font9x12/
 """
 import os
 import struct
@@ -13,7 +14,8 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-OUT = os.path.join(ROOT, 'build', 'ui')
+FONT9X12 = '--font9x12' in sys.argv[1:]
+OUT = os.path.join(ROOT, 'build', 'ui-font9x12' if FONT9X12 else 'ui')
 SCALE = 4
 
 
@@ -45,7 +47,8 @@ def main():
                     os.path.join(SRC, 'ui', 'helper.c'), os.path.join(SRC, 'ui', 'font.c'),
                     os.path.join(SRC, 'ui', 'icons.c'),
                     os.path.join(SRC, 'app', 'weather.c'), os.path.join(SRC, 'app', 'heard.c'),
-                    '-o', exe], check=True)
+                    '-o', exe] + (['-DUI_PLUS_FONT=1', os.path.join(SRC, 'ui', 'font9x12.c'), os.path.join(SRC, 'ui', 'font6x6.c')]
+                                 if FONT9X12 else []), check=True)
     r = subprocess.run([exe, OUT])
     for fn in sorted(os.listdir(OUT)):
         if fn.endswith('.ppm'):

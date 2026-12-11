@@ -588,10 +588,11 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 {
 	char b[8], t[8];
 	ToneKind_t rk = TONE_Kind(vf->rx_tone), tk = TONE_Kind(vf->tx_tone);
-	uint8_t dm = gStock.raw[n ? SET_DISP_B : SET_DISP_A];   /* stock display mode: 0 name, 1 frequency, 2 number */
+	uint8_t dm = gStock.raw[n ? SET_DISP_B : SET_DISP_A];   /* saved: 0 name, 1 frequency, 2 number, 3 name + freq */
 
 	u->freq = vf->freq;
 	u->label[0] = u->big[0] = 0;
+	u->name_freq = mr && ch >= 0 && dm == 3;
 	if (mr && ch >= 0) {
 		char *p = u->label;
 		const char *d = UI_FormatDec(b, (uint32_t)ch + 1, 3);
@@ -600,7 +601,10 @@ static void side_view(UiSide_t *u, uint8_t n, const Vfo_t *vf, bool mr, int ch, 
 			*p++ = *d++;
 		*p++ = ' ';
 		copy_text(p, name, (unsigned)(sizeof u->label - (unsigned)(p - u->label)));
-		if (dm == 2)
+		if (u->name_freq) {
+			u->label[6] = 0;             /* number above; the full name and frequency have their own rows */
+			copy_text(u->big, name[0] ? name : u->label, sizeof u->big);
+		} else if (dm == 2)
 			copy_text(u->big, u->label, 7);
 		else if (dm == 0 && name[0]) {
 			/* the name is the big text, so the small line gives the number and frequency: "005 145.520" (MHz,
@@ -979,7 +983,9 @@ static const char *const L_ONOFF[] = { "OFF", "ON" };
 static const char *const L_WATCH[] = { "SINGLE VFO", "SINGLE WATCH", "DUAL WATCH" };
 static const char *const L_BACKLIGHT[] = { "ALWAYS", "5S", "10S", "15S", "20S" };
 static const char *const L_PTTID[] = { "OFF", "BOT", "EOT", "BOTH" };
-static const char *const L_DISP[] = { "NAME", "FREQ", "NUMBER" };
+static const char *const L_DISP[] = { "NAME", "CH #", "FREQ", "NAME + FREQ" };
+/* Menu order differs from stock's saved values. The swap works in both directions. */
+static uint8_t disp_order(uint8_t v) { return v == 1 ? 2 : v == 2 ? 1 : v; }
 static const char *const L_SIDETONE[] = { "OFF", "KEYS", "ID", "BOTH" };
 static const char *const L_MENU_EXIT[] = { "5S", "10S", "15S", "20S", "25S", "30S", "35S", "40S", "45S", "50S",
                                            "60S" };
@@ -1040,8 +1046,8 @@ static const SetItem_t SET_ITEMS[] = {
 	NUMBER("DTMF HOLD",   RAW(0x39),          8,   1,   3, "S",   SET_NUMBER),
 	CHOICES("AUTO LOCK",  RAW(SET_AUTO_LOCK), 2, L_ONOFF),
 	CHOICES("MENU EXIT",  RAW(0x21),          11, L_MENU_EXIT),
-	CHOICES("SHOW A AS",  RAW(SET_DISP_A),    3, L_DISP),             /* a channel's name, frequency, number */
-	CHOICES("SHOW B AS",  RAW(SET_DISP_B),    3, L_DISP),
+	CHOICES("SHOW A AS",  RAW(SET_DISP_A),    4, L_DISP),
+	CHOICES("SHOW B AS",  RAW(SET_DISP_B),    4, L_DISP),
 	CHOICES("BATTERY",    &s_batt_show,       3, L_BATT),
 	CHOICES("SLEEP",      &s_sleep_set,       SLEEP_N, L_SLEEP),
 	CHOICES("BAT SAVE",   &s_bsave,           4, L_BSAVE),
@@ -1365,7 +1371,8 @@ static int set_index(const SetItem_t *it)        /* -1: an app that is not in th
 			i = ka_walk(-1, *it->var, 0, 0, 0, 0);
 		return i < 0 ? -1 : KA_N + i;
 	}
-	return *it->var < it->count ? *it->var : 0;
+	uint8_t v = *it->var < it->count ? *it->var : 0;
+	return it->style == SET_CHOICES && it->list == L_DISP ? disp_order(v) : v;
 }
 
 static void set_to(const SetItem_t *it, int i)
@@ -1381,7 +1388,7 @@ static void set_to(const SetItem_t *it, int i)
 		s_key_sub[it->var - s_key_act] = sub;
 		return;
 	}
-	*it->var = (uint8_t)i;
+	*it->var = it->style == SET_CHOICES && it->list == L_DISP ? disp_order((uint8_t)i) : (uint8_t)i;
 }
 
 static const char *set_value(const SetItem_t *it, char *b)

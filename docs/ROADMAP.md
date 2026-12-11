@@ -13,6 +13,8 @@ person tried it on one; everything else is tested on the PC or in the emulator o
 
 | Area | On a radio | PC / emulator only |
 | --- | --- | --- |
+| UI+ optional font | | Original 9×12 font; one-line 12-character names; [usage and checks](FONT-9X12.md) |
+| UI+ display choices | | Fourth mode NAME + FREQ, independent A/B selections, compact supporting text; [behavior and checks](DISPLAY-MODES.md) |
 | Install and recovery | cable update mode at 9600, both ways (1.4, 1.6); the web flasher, stock to ours (6.8); ROM rescue through the `G M P` pads (1.8) | rescue from MENU → ABOUT `*` (1.7); flashing stock or your own file from the page (6.8) |
 | Updates in parts | layout 3, apps and system updates into the running radio (1.10) | the external flash for apps (6.14) |
 | Everyday radio | receive and transmit, channels, menu, squelch, tones, power-on picture, dual watch, sleep, waking for the charger | scanning, CHIRP over the cable (5.3), USB and AM FIX (3.6) |

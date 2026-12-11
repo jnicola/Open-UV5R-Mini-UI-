@@ -240,6 +240,18 @@ test('an empty slot decodes to nothing', () => {
 
 /* ----------------------------------------------------------------------------------------------------- settings */
 console.log('settings');
+test('display choices preserve stored values and put Name + Freq fourth', () => {
+  const cp = Cps.blankCodeplug();
+  for (const off of [0x0D, 0x0E]) {
+    const def = Cps.SETTINGS.find(s => s.off === off);
+    assert.deepEqual(def.order.map(i => def.options[i]), ['Name', 'CH #', 'Freq', 'Name + Freq']);
+    assert.equal(Cps.settingText(def, 1), 'Freq');
+    assert.equal(Cps.settingText(def, 2), 'CH #');
+    Cps.setSetting(cp, def, 3);
+    assert.equal(cp.settings[off], 3);
+    assert.equal(Cps.settingText(def, cp.settings[off]), 'Name + Freq');
+  }
+});
 test('the settings table names the bytes src/app/app.c has', () => {
   const byOff = new Map(Cps.SETTINGS.map(s => [s.off, s]));
   assert.equal(byOff.get(0x03).options.length, 5);         // BACKLIGHT, L_BACKLIGHT

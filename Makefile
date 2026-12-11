@@ -240,6 +240,8 @@ flashimg: ufw
 # Host syntax check with any GCC/Clang (no pi32v2 toolchain needed).
 check:
 	$(PYTHON) tools/mkassets.py --check
+	$(PYTHON) tools/mkfont9x12.py --check
+	$(PYTHON) tests/display_host.py
 	$(PYTHON) tools/mkapi.py --check
 	$(PYTHON) tests/help_host.py
 	$(PYTHON) tests/api_baseline_host.py
@@ -269,6 +271,7 @@ check:
 	python tests/analog_host.py
 	python tests/adc_host.py
 	$(PYTHON) tests/ui_preview.py
+	$(PYTHON) tests/ui_preview.py --font9x12
 	$(PYTHON) tests/flasher_guard.py
 	$(PYTHON) tests/extflash_fence_host.py
 	$(PYTHON) tests/zones_host.py

@@ -93,6 +93,10 @@ See [FIRMWARE.md](FIRMWARE.md#appbin).
 
 ## LCD: Sitronix ST7735S, 128×128, RGB565
 
+UI+ font work (2026-12-10, original code): an optional 9×12 cell fits twelve characters in 108 pixels. At x=10 it
+ends at x=118; at x=15 beside the receive-only icon it ends at x=123. Both fit the panel. Details and editable
+glyphs: [FONT-9X12](FONT-9X12.md). This is a host-rendered result, not a physical LCD observation.
+
 Driver functions:
 
 | Function | Role |
