@@ -765,8 +765,12 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
   and flasher guards. The wider N2DYL v3 startup export is readable at 128 × 128.
 - Full `make check` and `userfont_host.py` are blocked by macOS Clang rejecting unchanged embedded
   section attributes in `appdata.c` / `serialguard.c`. Full-image emulation was not run.
-- [ ] Flash the merged UI+ build to the green NRF, verify runtime identity and Enhanced Spectrum.
-- [ ] Upload N2DYL v3 startup image and compare all 32,768 readback bytes.
+- [x] Green NRF flashed as `ui-plus-main-33a1480d`; runtime identity, 16-character name capability,
+      four display choices and upstream skip durations verified. Enhanced Spectrum v0.6 remains installed
+      with its previous CRC `72BC5ACB`. App operation after this update is not yet user-tested.
+- [x] N2DYL v3 startup image uploaded; all 32,768 readback bytes match.
+      Evidence: `build/ui-plus-upstream-hardware-flash.json`,
+      `build/ui-plus-upstream-runtime-verification.json`, `build/startup-n2dyl-v3-upload.json`.
 - [ ] User checks the startup artwork and updated UI on the radio.
 
 ## UI+ daylight readability
