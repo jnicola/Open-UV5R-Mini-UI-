@@ -59,6 +59,7 @@ USER_APP("MY APP", enter, key, tick, leave, "EXIT   LEAVE");
 | `APP_VERSION` | What the menu and the Apps page show. 1.0 if you leave it out. |
 | `USER_APP_RX` | Instead of `USER_APP`: the app has the receiver to itself, so a call doesn't come over it and dual watch waits. |
 | `APP_WARN` | Optional, a sentence in quotes: shown on the app's card. |
+| `APP_AUTHOR` | Optional, `"@octocat"`: who made the app, one GitHub username with an `@`, as in a CODEOWNERS file. The card links it to that profile. In `manifest.json`: `"author"`. |
 | `APP_MOD` | Optional, a sentence (up to 400 characters): the change to the radio the app needs (a wire, a part). Such an app is in the section **Hardware mod**, and its card says so first, in red. |
 | `APP_MOD_TRIED` | With `APP_MOD`: who tried it with the change on a radio, and when. Without it the card adds "Not yet tried with the change on a radio". In `manifest.json`: `mod`, `modTried`. |
 | `APP_MODE` | Optional, `1`: the app offers a mode for MODULATION on the main screen (system 1.0.11; `#define APP_NEEDS "gAppMode"`). See below. |
@@ -261,7 +262,7 @@ round those checks, so don't. You are the one who is on the air.
 
 `SYS_Feature` gives one of these tables, or 0 where the system has not got it: check it, and let the app run without it.
 Each member is called through the pointer, as the examples do. The tables are in `app/input.h`, `app/serial.h`,
-`app/io.h` (IO and PERF), `app/rf.h` (RF), `app/appdata.h` (store) and `app/light.h` (lights); `app/userapp.h` includes
+`app/io.h` (IO and PERF), `app/rf.h` (RF), `app/appdata.h` (store), `app/light.h` (lights), `app/zone.h` (zones) and `ui/theme.h` (theme); `app/userapp.h` includes
 all but `app/rf.h`, which an **APP_RF** app includes itself. The examples assume these, each 0 on a system without the table:
 
 ```c
@@ -277,6 +278,8 @@ const StorageFeature_t *st   = (const StorageFeature_t *)SYS_Feature(SYS_FEATURE
 const LightFeature_t   *light = (const LightFeature_t *)SYS_Feature(SYS_FEATURE_LIGHT, LIGHT_FEATURE_REV);
 const LaunchFeature_t  *launch = (const LaunchFeature_t *)SYS_Feature(SYS_FEATURE_LAUNCH, LAUNCH_FEATURE_REV);
 const MemoryFeature_t  *mem   = (const MemoryFeature_t *)SYS_Feature(SYS_FEATURE_MEMORY, MEMORY_FEATURE_REV);
+const ZoneFeature_t    *zone  = (const ZoneFeature_t *)SYS_Feature(SYS_FEATURE_ZONE, ZONE_FEATURE_REV);
+const ThemeFeature_t   *theme = (const ThemeFeature_t *)SYS_Feature(SYS_FEATURE_THEME, THEME_FEATURE_REV);
 ```
 
 The full behaviour of a table is under [Features an app can do without](#features-an-app-can-do-without).
@@ -314,6 +317,11 @@ The full behaviour of a table is under [Features an app can do without](#feature
 | `light` | `flashlight` | on or off: PB6, the LAMP light | `light->flashlight(true);` |
 | `light` | `backlight` | on or off: PB7, the LCD light; no brightness | `light->backlight(false);` |
 | `light` | `led` | red and green, each on or off (PR0, PB9) | `light->led(true, true);` |
+| `zone` | `get` | the side's zone (0 is A, 1 is B): 0 all channels, 1 to the count; 0 if the side is neither | `unsigned z = zone->get(0);` |
+| `zone` | `set` | the selected side into that zone; false, and nothing changed, when there are no zones, the side shows a VFO, the number is past the count, or the zone has no filled channel | `zone->set(z);` |
+| `theme` | `get` | the color of one role, `THEME_BG` to `THEME_WARN`, in the order of the `COLOR_*` macros; 0 for a role that is not there | `uint16_t bg = theme->get(THEME_BG);` |
+| `theme` | `set` | all ten colors (`THEME_COUNT`) in `THEME_*` order; false, and nothing changed, when the count is not 10 or a color would be unreadable on `THEME_BG` | `uint16_t c[THEME_COUNT] = { COLOR_BG, COLOR_BAR, COLOR_TEXT, COLOR_DIM, COLOR_FAINT, COLOR_ACCENT, COLOR_INFO, COLOR_RX, COLOR_TX, COLOR_WARN }; theme->set(c, THEME_COUNT);` |
+| `theme` | `reset` | the defaults, written over the record | `theme->reset();` |
 
 ## The interface, and what a system promises
 
@@ -370,6 +378,8 @@ can check for it and do without at run time — but what that takes to *install*
 | 7 | `LightFeature_t` (`app/light.h`) | the flashlight, the LCD backlight and the red/green LEDs, driven directly |
 | 8 | `LaunchFeature_t` (`app/launch.h`) | open another app and hand it a message |
 | 9 | `MemoryFeature_t` (`app/memory.h`) | save and remove memory channels |
+| 10 | `ZoneFeature_t` (`app/zone.h`) | which zone each side is in, and set the selected side's |
+| 11 | `ThemeFeature_t` (`ui/theme.h`) | the screen's ten colors: read one, set them all, reset to the defaults; the channel name's font (revision 2) and the menus' font (revision 3) |
 
 Every table starts with its own `size` and `rev` (both `uint16_t`), and members are only ever added at the end: an app
 compares `f->size` with the end of the members it uses (the `offsetof` of the last one plus its size, as
@@ -511,6 +521,52 @@ app. EXIT in that app goes back to the radio, not to the sender. A message is re
 Both are false for a frequency that cannot be saved, on a system built without saving, and while the radio transmits
 or is being programmed. Each call erases a flash sector: save when the user asks, not in a loop.
 
+### Zones
+
+`SYS_FEATURE_ZONE` (`ZoneFeature_t`, `app/zone.h`). The app reads the zone names and which channels are in each zone
+from the flash itself. This table does not list them.
+
+- `get(side)` is side 0 (A) or 1 (B). 0 means all channels, and 1 up to the count is that zone. Any other side reads as 0.
+- `set(zone)` sets the selected side only, as MENU, SCAN, ZONE does. It is false, and changes nothing, when the radio
+  has no zones, that side shows a VFO, `zone` is past the count, or the zone has no filled channel. When the side's
+  channel is not in the zone, the side moves to the next filled member. The choice is saved the same way as the menu's.
+
+Switch sides on the main screen before setting the other side.
+
+### Screen colors
+
+`SYS_FEATURE_THEME` (`ThemeFeature_t`, `ui/theme.h`). The system's screens draw with ten colors, and the table reads
+and writes them.
+
+- `get(role)` is one color, `THEME_BG`, `THEME_BAR`, `THEME_TEXT`, `THEME_DIM`, `THEME_FAINT`, `THEME_ACCENT`,
+  `THEME_INFO`, `THEME_RX`, `THEME_TX` or `THEME_WARN`, in the order of the `COLOR_*` macros. Any other role is 0.
+- `set(c, 10)` takes all ten, in that order, as RGB565. It is false, and changes nothing, when the count is not 10,
+  when `TEXT`, `DIM`, `RX`, `TX`, `WARN`, `ACCENT` or `INFO` is too close to `BG` to read (the sum of the 8-bit red,
+  green and blue differences: 300 for `TEXT`, 150 for `DIM`, 200 for the five others; `BAR` and `FAINT` have no
+  minimum), when `TEXT` is not at least 90 brighter or darker than `ACCENT` (the menu's selected row) or 100 than `BAR`,
+  or `DIM` 40 than `BAR` (brightness is 0.299 R + 0.587 G + 0.114 B), when it is called less than a second after the
+  last write, or when the radio is transmitting, updating or being programmed. Each call erases and writes one flash
+  sector, so set the colors when the person asks, not in a loop.
+- `reset()` puts the defaults back, the same way. It changes the colors only: the font slot stays.
+- `font_get()` is the active font slot: 0 for the built-in 5x7 font, 1 or 2 for an installed one.
+- `font_set(slot)` chooses it, with the current colors. It is false, and changes nothing, for a slot other than 0, 1
+  and 2, for a slot with no valid font, and under the same rules as `set`: less than a second after the last write,
+  or while the radio is transmitting, updating or being programmed. Slot 0 is always allowed.
+- `font_info(slot, name, w, h)` reads a slot's font without using it: its name (17 bytes, zero terminated), width in
+  columns and height in rows. False for an empty slot and for a slot number other than 1 and 2. The radio draws a
+  channel name in that font on the main screen when the whole name fits; a font is 1 to 15 columns and 1 to 14 rows,
+  with 64 glyphs for `0x20` to `0x5F` and one bit a pixel.
+- `sysfont_get()` is the SYSTEM font's slot (revision 3): the font every string drawn through `UI_PrintString` uses,
+  the menus, the settings, the status bar, the lists and the big frequency. 0 for the built-in font, 1 or 2 for a slot.
+  It is a setting of its own: the same slot may draw the channel name too.
+- `sysfont_set(slot)` chooses it, with the current colors and fonts. Only a slot of at most 6 columns by 8 rows can be
+  the system font, because every screen's layout assumes the built-in 6 x 8 cell; the glyph is drawn in its top left
+  and the rest of the cell is background. False like `font_set`, and also for a slot whose font is larger.
+
+The colors and the two font slots are kept in the radio's external flash and survive a restart. An app that was built into the system, or
+installed from the page, keeps the colors it was written with: its own `COLOR_*` are the defaults, not the radio's.
+Holding EXIT at power-on starts with the defaults and leaves the record alone.
+
 ### What happens when an app goes
 
 An app that keyed the radio and then left (EXIT, evicted from its place, the power switch, an empty battery) leaves
@@ -608,7 +664,7 @@ under *Apps from other people*, and get a card for each app, with Install, Updat
 
 - Any `.c` or `.cpp` file with a `USER_APP` line is an app, in any folder; there is no list to keep. Up to 60 files, GitHub only.
 - An app of several files is a folder with a `manifest.json` that lists them, the one with `USER_APP` first: `"sources": ["big.cpp", "part.cpp", "part.hpp"]`.
-- A folder of its own with a `manifest.json` next to the source works too: name, title, version, category, description and the like
+- A folder of its own with a `manifest.json` next to the source works too: name, title, version, author, category, description and the like
   are in there instead of in the source ([the keys](https://github.com/MegaTheLEGEND/UV-5R-Mini-Apps#an-apps-folder)).
 - The link can be one folder of one branch: `https://github.com/you/radio/tree/main/apps`.
 - The first comment of the file is the text on the card: `// DICE: MENU rolls two dice.`

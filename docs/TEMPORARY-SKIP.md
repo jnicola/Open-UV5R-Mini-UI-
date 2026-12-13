@@ -1,4 +1,4 @@
-# UI+ temporary scan skip
+# Temporary scan skip
 
 MENU → SCAN → SKIP TIME selects SESSION, 5 MIN, 10 MIN or 15 MIN. SESSION preserves the previous
 until-power-off behavior. Changing the setting affects new skips; existing timers keep their remaining time.
@@ -35,28 +35,26 @@ The duration selector occupies MODE_REC bytes 27–28 (value 0–3, then `T`). O
 SESSION. TEMP SKIP uses action ID 18, leaving all existing IDs and app action IDs unchanged.
 
 The memory-channel bitmap lookup and the VFO frequency lookup are unchanged. `scan_next`, `scan_hop` and `skipped`
-are identical to the last flashed midpoint-gray build's source. There are no per-candidate timestamp checks,
+are identical to upstream `775adb0`'s source. There are no per-candidate timestamp checks,
 extra flash reads, added scan delays or changes to the probe/dwell constants. Periodic timer service is bounded by
 10 words; it still takes some CPU time, so zero wall-clock impact has not been established on physical hardware.
 Removing an expired VFO fills its slot with the last frequency and retargets that frequency's timer, instead of
 shifting the frequency list. The list order has no meaning to the scan lookup.
 
-Measured with the existing SDK libraries and default features, plus UI+ fonts:
+Measured against upstream `775adb0` with the SDK libraries and all default features enabled:
 
-| Resource | Midpoint-gray baseline | Ten-slot timed skip | Change |
+| Resource | Upstream baseline | With timed skip | Change |
 | --- | ---: | ---: | ---: |
-| NRF system image | 217,780 bytes | 218,532 bytes | +752 bytes |
-| NRFB debug system image | 218,324 bytes | 219,076 bytes | +752 bytes |
+| NRF system image | 218,868 bytes | 219,620 bytes | +752 bytes |
+| NRFB debug system image | 219,540 bytes | 220,292 bytes | +752 bytes |
 | Skip state | 196 bytes | 172 bytes | −24 bytes |
-| System `.bss` section | 54,784 bytes | 54,784 bytes | 0 |
+| System `.bss` section | 55,200 bytes | 55,200 bytes | 0 |
 | System `.ram2` section | 35,044 bytes | 35,020 bytes | −24 bytes |
 
-The full app image remains 424,800 bytes because its layout has fixed slots. The NRF system has 92,764 bytes
-free. Compared with the first 16-slot timed-skip build, the smaller pool saves 24 RAM bytes and the revised
-implementation saves 16 system-image bytes. Rearranging the counters into existing alignment padding
-accommodates timer state; the duration preference fits existing `.bss` padding. RAM2 has 36 bytes remaining;
-program-flash headroom
-must not be mistaken for RAM headroom.
+The full app image remains 424,800 bytes because its layout has fixed slots. The NRF system has 91,676 bytes
+free; NRFB debug has 91,004. The smaller pool saves RAM, and placing the counters in alignment padding
+accommodates timer bookkeeping. The duration preference fits existing `.bss` padding. RAM2 has 36 bytes
+remaining; program-flash headroom must not be mistaken for RAM headroom.
 
 ## Validation
 
@@ -64,10 +62,8 @@ must not be mistaken for RAM headroom.
   mixed/full pools, simultaneous expiry, clock wrap, delayed service and clearing; ASan/UBSan pass.
 - The same command tests extracted production app functions: saved duration and button mappings, absent/invalid
   records, no redundant record writes, single/double-click dispatch, guard conditions and full-list feedback.
-- Display-host and help checks pass. GNU/web make comparison: one commit, four switch sets, zero differences.
-- NRF fonts off/on and NRFB debug link with all default features. The NRF UFW passes CRC, pinned loader,
-  write-range and stock-byte checks.
+- Help checks pass. NRF release and NRFB debug link with all default features and SDK libraries.
+- The NRF UFW passes CRC, pinned loader, write-range and stock-byte checks.
 - The broader `make check` stops in unchanged `appdata_host` on macOS Clang's rejection of embedded section
-  attributes. The existing `radio_host` test encounters the same platform issue. Full-image key emulation was
-  not run: this checkout lacks the native pi32v2 tools/ISA checkout needed by `keys_emu.mjs`.
+  attributes. Full-image key emulation was not run: this checkout lacks the native pi32v2 tools/ISA checkout needed by `keys_emu.mjs`.
 - Physical button timing, expiry and scan-speed checks are pending in testing.md. This build has not been flashed.

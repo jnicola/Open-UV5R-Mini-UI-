@@ -9,6 +9,7 @@
 #include "ui/font9x12.h"
 #include "ui/font6x6.h"
 #endif
+#include "ui/userfont.h"
 
 #define BAR_H     11u
 #define PANEL_Y0  13u
@@ -164,7 +165,7 @@ static uint16_t freq_color(const UiSide_t *s, bool active)
 		return COLOR_TX;
 	if (s->state == UI_STATE_RX)
 		return COLOR_RX;
-	return active ? COLOR_TEXT : COLOR_SECONDARY;
+	return active ? COLOR_TEXT : COLOR_DIM;
 }
 
 static unsigned length(const char *s)
@@ -193,7 +194,7 @@ static uint8_t compact_tag(const char *s, uint8_t x, uint8_t y, uint16_t color, 
 
 static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 {
-	uint16_t c = active ? COLOR_INFO : COLOR_SECONDARY;
+	uint16_t c = active ? COLOR_INFO : COLOR_DIM;
 	const char *mode = s->wfm ? "WFM" : s->mode[0] ? s->mode : s->am > 1 ? "USB" : s->am ? "AM" : "FM";
 	char tone[18], sq[4] = "SQ0", *p = tone;
 	uint8_t x = 2, gap = 3, sq_x = LCD_WIDTH - 21;
@@ -257,7 +258,7 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 	if (tone[0])
 		pill(x, y, tone, c);
 	if (!s->wfm)
-		pill(sq_x, y, sq_x == LCD_WIDTH - 9 ? sq + 2 : sq, active ? COLOR_TEXT : COLOR_SECONDARY);
+		pill(sq_x, y, sq_x == LCD_WIDTH - 9 ? sq + 2 : sq, active ? COLOR_TEXT : COLOR_DIM);
 }
 
 /* A receive-only channel: a pixel "TX" crossed out in red, left of the big name or frequency. Two 1-bit icons of one
@@ -314,7 +315,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 	char b[12];
 
 	if (full || active != was) {
-		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), active ? COLOR_ACCENT : COLOR_SECONDARY, COLOR_BG);
+		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), active ? COLOR_ACCENT : COLOR_DIM, COLOR_BG);
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, active ? COLOR_ACCENT : COLOR_BAR);
 	}
@@ -322,10 +323,10 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 #if UI_PLUS_FONT
 		if (s->name_freq) {
 			ST7735S_FillRect(14, (uint8_t)(y + 2), 72, 8, COLOR_BG);
-			UI_PrintString6x6(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 3), active ? COLOR_DIM : COLOR_SECONDARY, COLOR_BG);
+			UI_PrintString6x6(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 3), COLOR_DIM, COLOR_BG);
 		} else
 #endif
-		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2), active ? COLOR_TEXT : COLOR_SECONDARY, COLOR_BG, 12);
+		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2), active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
 	}
 	bool a = ago(s), changed = full || a != ago(o);
 	if (changed)
@@ -355,7 +356,7 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 				draw_no_tx((uint8_t)(y + ny + 2));
 #if UI_PLUS_FONT
 			draw_name(s->big, bx, (uint8_t)(y + ny + 1), freq_color(s, active), active);
-			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + 15), active ? COLOR_DIM : COLOR_SECONDARY, COLOR_BG);
+			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + 15), COLOR_DIM, COLOR_BG);
 #else
 			UI_PrintString(s->big, bx, (uint8_t)(y + ny + 1), freq_color(s, active), COLOR_BG, 1);
 			UI_PrintString(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + 13),
@@ -380,6 +381,16 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 #if UI_PLUS_FONT
 		/* Include the partial cell when a long name becomes a short name or a frequency. */
 		ST7735S_FillRect(bx, (uint8_t)(y + big), NAME_WINDOW, 14, COLOR_BG);
+#else
+		if (!full && s->big[0] && UFONT_Ready() && len * UFONT_Width() > LCD_WIDTH - bx - 2u)
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);   /* a wide font name before */
+		if (s->big[0] && UFONT_Ready() && len * UFONT_Width() <= LCD_WIDTH - bx - 2u) {
+			/* a channel's name in its installed font: the whole 14-pixel line from bx, so a longer name from
+			 * before leaves nothing of itself */
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
+			UFONT_Print(t, bx, (uint8_t)(y + big + (14u - UFONT_Height()) / 2u), freq_color(s, active), COLOR_BG,
+			            (uint8_t)len);
+		} else
 #endif
 		if (len <= 9) {                         /* large, 9 characters */
 			char p[10];

@@ -88,6 +88,7 @@ For a radio that has not run an image in parts (core, system, apps) before. It r
 - \[-\] It starts as fast as before
 - \[-\] Switch off. Hold PTT-A + `=`, switch on: `UPDATE...` shows
 - [ ] A full cable update from there works (**prove this before testing any patch**)
+  - \[x\] NRFB V0.05, one radio (2026-12-10): works on the second try; the first stopped in the loader fetch (step 4, before any flash write) and the radio started as before after a power cycle ([UPDATE-MODE](docs/UPDATE-MODE.md))
 - [ ] Receive, transmit, menu, settings and channels are as before
 - [ ] Every app opens: APPS, BLUETOOTH, ABOUT → SYSTEM INFO
 - [ ] After a day of use: no restarts, nothing odd on the screen
@@ -364,6 +365,9 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 - [ ] It never says EMPTY on a battery that is not: transmitting at high power with the battery low, a day's use
 - [ ] The voltage it shows against a meter; what it draws while it is dark; the pack's voltage after a night of it
 - [ ] POWER TEST: 4 RUNDOWN keeps the lowest voltage and the time, also asleep and over a power-off
+- [ ] Wire rate and battery reading (system update, wire needed): P25 listening for a minute plays the voice without gaps; the battery still reads right during and after
+- [ ] P25 1.5: a real P25 transmission decodes and the voice is heard on the speaker (tried with a test signal from a UV-K5 only, counted, not listened to)
+- [ ] DMR 1.2: a real DMR transmission shows the colour code and caller, and the voice is heard (with a UV-K5 test signal the radio played about half and did not read the caller)
 
 ## 6. Computer and phone
 
@@ -591,6 +595,11 @@ Apps in the external flash (1.0.8). Keep the last cable-installable file at hand
 
 - [ ] `python tools/uv5r_flasher.py --radio nrf` and `--radio nrfb` on a radio of each kind: the kind is named before anything is sent, and a file of the other kind is refused
 - [ ] The same for a `.json` patch: an image that is not MM9PDY's to-stock one is refused for its update mode
+- [ ] Flash page, step 1: Flash stays off until the hardware question is answered; V1.0 or other shows the no way back
+      warning and can still be flashed
+- [ ] Flash page: V1.0 or other ticks Swap PTT-A and PTT-B under Features, V1.7 unticks it
+- [ ] A hardware V1.0 radio with Swap PTT-A and PTT-B built in: the large PTT keys side A and the small one side B, KEY
+      TEST and apps agree, and update mode is still entered with the small PTT + =
 
 ## Zones
 
@@ -602,6 +611,9 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] The small line shows the number and the zone name
 - [ ] The zones of both sides are still selected after a restart
 - [ ] CHIRP upload and download afterwards: channels and the zone table are as before
+- [ ] ZONES app (Apps page, system with the zone table; open it from BUTTON MAP): it lists ALL CHANNELS and each zone, MENU puts the selected side in the zone, V/M lists the zone's channels, EXIT leaves. Switch sides on the main screen and do side B
+- [ ] ZONES with the side on a VFO: it says so and changes nothing
+- [ ] TEXT 1.7 and AES TEXT 2.6 on two radios: a message gets its = mark (the other radio answers) when the channel is a little noisy; the microphone stays off while it sends, also on an NRFB radio, and works again after
 
 ## CPS (Tools, channels)
 
@@ -658,6 +670,76 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Back to stock from layout 4.
 - [ ] The Apps page on a radio still on the old layout shows the cable update notice.
 
+## Theme
+
+The default gray for the side not in use is brighter (issue 72):
+
+- [ ] In daylight the side not in use can be read, and still looks different from the selected side
+
+Optional [UI+ font downloads](assets/fonts/uploadable/README.md), host-checked against the FNT1 browser parser
+and C reader; the upload path has not been tried on a radio with these files:
+
+- [ ] Upload UI+ 9x12 for channel names: a 12-character name fits; inspect both sides and the single-VFO view
+- [ ] Upload UI+ 6x6 for menus and settings: glyphs remain legible within the existing 6x8 cells
+- [ ] Both selections survive restart; Use built-in restores each role independently
+
+System with the theme table (the colors of the radio's own screens) and the THEME app from the Apps page. Tried so far
+only through the cable monitor and screenshots on one NRF radio (2026-12-11), not by a person holding it.
+
+- [ ] THEME (MENU, APPS): the ten rows and the preview; 1 presets, MENU picks one, 2 applies it: the status bar, the
+      main screen, the menu and the help screen all change at once
+- [ ] Each of the six presets: nothing unreadable on the main screen, the menu (selected row), the status bar and a tag
+- [ ] After switching the radio off and on the colors are still the ones applied
+- [ ] Hold EXIT while switching on: the default colors, and the saved theme is still there the next time without EXIT
+- [ ] A white background with white text: REFUSED with the reason; nothing changes
+- [ ] 3 puts the defaults back, also after a restart
+- [ ] Applying twice within a second: the second says to try again
+- [ ] While transmitting or during a cable update an apply is refused
+- [ ] The built-in apps (FM RADIO, WEATHER, HEARD) and apps from the Apps page keep their default colors
+- [ ] Power the radio off while an apply runs (a few tries): it starts with the old colors or the defaults, never a broken screen
+- [ ] THEME, a font slot applied: the channel's name on the main screen is drawn in that font, in the active side's
+      color, centered on the big line; both sides and the single-VFO screen
+- [ ] A name that is too wide for the installed font: the big built-in font, as before
+- [ ] A longer name instead of a shorter one: no pieces of the older name stay on the line
+- [ ] After switching the radio off and on the font is still the one applied; a slot blanked through the monitor
+      link goes back to the built-in font
+- [ ] Tools page, Radio tab, Channel name font: a font file (.otf, .ttf, .woff or .woff2) drawn by itself in the
+      preview, the sample line and the 64 characters at the radio's size; Upload puts it in the chosen slot and the
+      slots line says its name and size
+- [ ] Upload and use: the channel name on the main screen is in it at once, and THEME's FONT screen shows it in use
+- [ ] The font is still there after switching the radio off and on
+- [ ] Use built-in: the radio's own font is back, and the slot keeps its font
+- [ ] Remove from slot: the slot says empty, and the font in use falls back to the built-in one
+- [ ] Tools page, Fonts, Saved fonts, From the repository (once a .fnt file is in assets/fonts/uploadable): pick a
+      font, the preview and the pixel grid show it; Upload and use puts it on the radio's screen
+- [ ] After Upload or Upload and use, the font is in Saved fonts under its name, also after reloading the page; picking
+      it shows it again; Forget removes it from the list and leaves the radio's slot alone
+- [ ] Read from slot also puts the font in Saved fonts, under its name
+- [ ] Read from slot: the preview and the pixel grid show the font that was uploaded, with its name; an empty slot
+      gives a message
+- [ ] Download .fnt after a read: a file is saved; opening it with the Font box shows the same font; Upload puts it in
+      the other slot and it draws the same on the radio
+- [ ] Edit a character (click or drag sets pixels, Shift clears them), then Upload: the radio draws the edited shape
+- [ ] A file over 5 MB: refused, with the size in the message
+- [ ] A font whose letters are too thin at the chosen threshold: raising the threshold or ticking Bold makes them
+      readable; one whose letters do not fit 14 pixels is that font's limit, and the message says so
+- [ ] A name too long for the font (a long channel name): the main screen uses the built-in font, as before
+- [ ] THEME on a system of revision 1 (one from before the fonts): the colors still work, and 4 shows NEEDS A NEWER
+      SYSTEM
+- [ ] Tools page, Use for: Menus and settings (or Both) only offers a cell 6 to 8 high and 4 to 6 wide, with the line
+      that says why; the second preview shows two menu rows in the radio's 6 x 8 cells
+- [ ] THEME, 4, then 6 (MENUS): BUILT-IN and the two slots, a slot bigger than 6 x 8 shown as TOO BIG and stepped
+      over, MENU applies it; 4 goes back to NAME
+- [ ] A 6 x 8 font applied to the menus: every menu page, the settings, the status bar and the big frequency on the
+      main screen are drawn in it at once
+- [ ] The same slot used for the channel name and the menus at once: both are in it
+- [ ] A font too big for the menus offered through the monitor link ('font use 2 sys'): refused with 6 x 8 at most, and
+      the menus keep their font
+- [ ] Use built-in with Menus and settings: the built-in font is back on every screen, and the channel name's font
+      stays
+- [ ] Use built-in with Both: both are back, the second write waits out the one-second gap
+- [ ] An older system (no third field in 'font get'): the Use for choices for the menus are not offered
+
 ## Apps opening apps
 
 - [ ] RELAY (`web/examples/launch.c`, built on the make page): MENU reopens it with HOP 1, FROM RELAY; EXIT goes to the radio screen
@@ -670,6 +752,23 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] RADIO_TxPitch (RICKROLL, on a second radio): the melody and the second voice are heard, notes change cleanly, EXIT ends the transmission, voice PTT works normally afterwards. A DTMF key during it does not leave it silent.
 - [ ] MENU, SYSTEM, AWAKE LED (under CHG SLEEP), off by default. Off: only the sleeping radio shows a LED, a red flash every 5 s. On: the green LED also flashes briefly every 5 s while the radio is awake and listening; it does not flash during a transmission or while a signal is open. The setting is still there after a restart. (Sean on one NRF radio, 2026-12-09: "that works"; which parts of this box were tried was not said.)
 
+## UI+ upstream integration (b45b2a1)
+
+- Upstream temporary scan skip and its application tests are retained without UI+ changes.
+- Secondary-channel gray now follows upstream's configurable `COLOR_DIM`, default RGB(148,153,163).
+- UI+ retains 16-character channel names, one-pass scrolling, compact badges and the fourth display mode.
+- NRF fonts off/on and NRFB debug builds link with SDK libraries and all default features.
+  UI+ NRF system: 222,740 / 311,296 bytes (88,556 free); NRFB debug: 223,348 (87,948 free).
+  System BSS is 55,248 bytes; RAM2 is 35,020 bytes, with 36 bytes remaining.
+- Host checks pass: both display previews, display selection, skip timers and button integration,
+  channel name storage/programming, external-flash fences, theme, CPS (67 cases), font exports,
+  and flasher guards. The wider N2DYL v3 startup export is readable at 128 × 128.
+- Full `make check` and `userfont_host.py` are blocked by macOS Clang rejecting unchanged embedded
+  section attributes in `appdata.c` / `serialguard.c`. Full-image emulation was not run.
+- [ ] Flash the merged UI+ build to the green NRF, verify runtime identity and Enhanced Spectrum.
+- [ ] Upload N2DYL v3 startup image and compare all 32,768 readback bytes.
+- [ ] User checks the startup artwork and updated UI on the radio.
+
 ## UI+ daylight readability
 
 Test-unit identification: the user's original radio is green; the second radio is black.
@@ -681,7 +780,7 @@ Case color is an identifier for these two units, not proof of their hardware var
 - [ ] In bright sunlight, the lighter gray unselected channel name, frequency, label and tags are readable;
       switch A/B and confirm that white text and the blue marker still identify the selected channel clearly.
 
-## UI+ timed temporary skip
+## Timed temporary skip
 
 - [ ] SCAN → SKIP TIME: SESSION, 5 MIN, 10 MIN, 15 MIN; selection survives power-off
 - [ ] While scanning holds on a signal, keypad 0 skips it; keypad 1 restores every skip

@@ -28,6 +28,7 @@
 #include "app/keys.h"
 #include "app/launch.h"
 #include "app/memory.h"
+#include "app/zone.h"
 #if KEYTEST_ENABLE
 #include "app/keytest.h"
 #endif
@@ -67,12 +68,14 @@
 #include "driver/bk4819.h"
 #include "driver/extflash.h"
 #include "store/name.h"
+#include "ui/userfont.h"
 #include "driver/gpio.h"
 #include "driver/io.h"
 #include "driver/irq.h"
 #include "driver/keyboard.h"
 #include "driver/st7735s.h"
 #include "driver/system.h"
+#include "driver/wire.h"
 #include "driver/uart.h"
 #include "ui/helper.h"
 #include "ui/textentry.h"
@@ -1698,6 +1701,15 @@ static int first_free_channel(void)
 
 static unsigned watch_mode(void) { return gStock.raw[SET_DUAL_WATCH] ? 2u : s_one ? 0u : 1u; }
 
+/* MENU, SCAN, ZONE after it has chosen z (0 is all channels): the selected side, and its channel when that
+ * channel is not in the zone. */
+static void zone_apply(unsigned z)
+{
+	s_zone[s_active] = (uint8_t)z;
+	if (z && !ZONES_Has(z - 1u, (unsigned)s_ch))
+		channel_show(ZONES_Next(z - 1u, s_ch, +1));
+}
+
 static void menu_change(int i, int dir)
 {
 	if (i >= M_SET0 && i < M_SETEND) {
@@ -1717,9 +1729,7 @@ static void menu_change(int i, int dir)
 		do
 			z = (z + s_zones + 1u + (dir < 0 ? -1 : 1)) % (s_zones + 1u);
 		while (z && ZONES_Next(z - 1u, -1, +1) < 0);
-		s_zone[s_active] = (uint8_t)z;
-		if (z && !ZONES_Has(z - 1u, (unsigned)s_ch))
-			channel_show(ZONES_Next(z - 1u, s_ch, +1));
+		zone_apply(z);
 		break;
 	}
 	case M_NAME: case M_CHNAME:          /* the last character, through what a name may have (ui/textentry.c) */
@@ -2099,6 +2109,27 @@ static bool memory_put(uint16_t n, const Channel_t *ch)
 
 bool APP_MemorySave(uint16_t n, const Channel_t *ch) { return ch && memory_put(n, ch); }
 bool APP_MemoryRemove(uint16_t n) { return memory_put(n, 0); }
+
+/* app/zone.h. set is the selected side only: switch sides on the main screen to change the other. */
+#if SETTINGS_ENABLE_SAVE
+static void save_soon(void);
+#endif
+
+unsigned APP_Zone(unsigned side)
+{
+	return side < 2u ? zone_of(side) : 0u;
+}
+
+bool APP_ZoneSet(unsigned zone)
+{
+	if (!s_zones || !s_mr || zone > s_zones || (zone && ZONES_Next(zone - 1u, -1, +1) < 0))
+		return false;
+	zone_apply(zone);
+#if SETTINGS_ENABLE_SAVE
+	save_soon();
+#endif
+	return true;
+}
 
 static void entry_finish(void)
 {
@@ -4263,6 +4294,10 @@ void APP_Init(void)
 #endif
 	EXTFLASH_Init();
 	s_xf_ok = EXTFLASH_ReadId() == EXTFLASH_ID;
+	/* The screen's colors (ui/theme.c): the record, or the defaults when EXIT is held at power-on, which is the
+	 * way back from a record that cannot be read. Scanned here, as the key test does, because this is before the
+	 * main loop. */
+	THEME_Init(s_xf_ok && KEYBOARD_Poll() != KEY_EXIT);   /* and with it the two fonts (ui/userfont.c) */
 	SHELF_Init();
 	MODULES_Reshelve();
 	gAppsFlashOk = s_xf_ok;
@@ -5575,7 +5610,10 @@ void APP_Tick(void)
 		s_flat_s = 0;
 	}
 	if ((s_batt_ticks = (uint16_t)(s_batt_ticks + APP_TICK_MS)) >= 1000u && RADIO_State() != RADIO_TX) {
-		uint32_t sum = ADC_Sum(ADC_CH_BATTERY, 32);
+		/* A reading holds the receive wire's sampling for about 10 ms (driver/wire.h): once a second that put a hole in every
+		 * decoder's audio (P25 lost frames, 2026-12-11). While the wire is in use, read about every 10 s, the last value between. */
+		uint32_t sum = WIRE_On() && gAppsUptimeMs % 10000u >= 1500u && BATTERY_Raw() ? (uint32_t)BATTERY_Raw() * 128u
+		             : ADC_Sum(ADC_CH_BATTERY, 32);
 		s_batt_ticks = 0;
 		SCANSKIP_Tick(&s_skip, SYSTEM_Ms());
 		BATTERY_Set(sum == 0xFFFFFFFFu ? 0xFFFF : (uint16_t)(sum / 32u));
@@ -6283,6 +6321,9 @@ const char *SETLIST_Put(int id, const char *v)
 	return why;
 }
 #endif
+
+/* ui/theme.c: the colors changed, so the screen in sight is drawn again. */
+void APP_ThemeChanged(void) { s_redraw = true; }
 
 #if MON_ENABLE
 void APP_MonRedraw(void) { s_redraw = true; }

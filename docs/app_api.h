@@ -19,6 +19,8 @@
 #define SYS_FEATURE_LIGHT 7u          /* app/light.h: LightFeature_t, revision LIGHT_FEATURE_REV */
 #define SYS_FEATURE_LAUNCH 8u         /* app/launch.h: LaunchFeature_t, revision LAUNCH_FEATURE_REV */
 #define SYS_FEATURE_MEMORY 9u         /* app/memory.h: MemoryFeature_t, revision MEMORY_FEATURE_REV */
+#define SYS_FEATURE_ZONE 10u          /* app/zone.h: ZoneFeature_t, revision ZONE_FEATURE_REV */
+#define SYS_FEATURE_THEME 11u         /* ui/theme.h: ThemeFeature_t, revision THEME_FEATURE_REV */
 
 /* app/appdata.h */
 #define APPDATA_MAX        256u        /* bytes an app may keep */
@@ -138,6 +140,35 @@ typedef struct {
 	uint16_t (*write)(const uint8_t *data, uint16_t len);  /* bytes sent; 0 when the session is not this app's */
 	void     (*release)(void);
 } SerialFeature_t;
+
+/* app/zone.h */
+#define ZONE_FEATURE_REV 1u
+typedef struct {
+	uint16_t size, rev;
+	/* Side 0 is A and 1 is B: 0 all channels, 1 to the table's count. 0 for a side that is neither. */
+	unsigned (*get)(unsigned side);
+	/* The selected side into this zone, with MENU, SCAN, ZONE's checks. false, and nothing changed, when the
+	 * radio has no zones, the selected side shows a VFO, zone is past the count, or the zone has no filled
+	 * channel. */
+	bool     (*set)(unsigned zone);
+} ZoneFeature_t;
+
+/* ui/theme.h */
+#define THEME_FEATURE_REV 3u
+/* The table an app reads through SYS_Feature (module/feature.h, SYS_FEATURE_THEME). */
+typedef struct {
+	uint16_t size, rev;
+	uint16_t (*get)(unsigned role);
+	bool     (*set)(const uint16_t *c, unsigned n);
+	bool     (*reset)(void);
+	/* revision 2: the channel name's font (ui/userfont.h) */
+	unsigned (*font_get)(void);
+	bool     (*font_set)(unsigned slot);
+	bool     (*font_info)(unsigned slot, char name[17], uint8_t *w, uint8_t *h);
+	/* revision 3: the system font, the one every screen is drawn in */
+	unsigned (*sysfont_get)(void);
+	bool     (*sysfont_set)(unsigned slot);
+} ThemeFeature_t;
 
 /* ---- 2. Functions and variables ---- */
 

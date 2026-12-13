@@ -10,6 +10,9 @@
 #include "app/memory.h"
 #include "app/rf.h"
 #include "app/serial.h"
+#include "app/zone.h"
+#include "ui/theme.h"
+#include "ui/userfont.h"
 
 /* The rev of a table: the two bytes after its size (module/feature.h). Read as bytes, so no table is reached through
  * a type it is not. */
@@ -110,6 +113,29 @@ static const MemoryFeature_t MEMORY_FEATURE = {
 	.remove = APP_MemoryRemove,
 };
 
+/* Which zone each side is in, and setting the selected side's (app/app.c). */
+static const ZoneFeature_t ZONE_FEATURE = {
+	.size = sizeof(ZoneFeature_t),
+	.rev = ZONE_FEATURE_REV,
+	.get = APP_Zone,
+	.set = APP_ZoneSet,
+};
+
+/* The screen's ten colors and the fonts (ui/theme.c, ui/userfont.c), which the system's screens draw with: the
+ * channel name's, and the system font every string is drawn in. */
+static const ThemeFeature_t THEME_FEATURE = {
+	.size = sizeof(ThemeFeature_t),
+	.rev = THEME_FEATURE_REV,
+	.get = THEME_Get,
+	.set = THEME_Set,
+	.reset = THEME_Reset,
+	.font_get = THEME_FontGet,
+	.font_set = THEME_FontSet,
+	.font_info = UFONT_SlotInfo,
+	.sysfont_get = THEME_SysFontGet,
+	.sysfont_set = THEME_SysFontSet,
+};
+
 static const struct {
 	uint16_t    id;
 	const void *table;
@@ -125,6 +151,8 @@ static const struct {
 	{ SYS_FEATURE_LIGHT, &LIGHT_FEATURE },
 	{ SYS_FEATURE_LAUNCH, &LAUNCH_FEATURE },
 	{ SYS_FEATURE_MEMORY, &MEMORY_FEATURE },
+	{ SYS_FEATURE_ZONE, &ZONE_FEATURE },
+	{ SYS_FEATURE_THEME, &THEME_FEATURE },
 #if !INPUT_ENABLE
 	{ 0u, 0 },                            /* nothing more: SYS_Feature answers NULL for an id that is not here */
 #endif

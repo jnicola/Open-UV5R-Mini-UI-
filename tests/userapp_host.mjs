@@ -71,7 +71,7 @@ for (const n of EXTRA) {
 }
 for (const n of EXTRA) {
   const m = manifestOf(n), e = ents.find(x => x.name === m.name);
-  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.cat === (m.mod ? 'Hardware mod' : m.category) && verText(e.ver) === m.version && (m.mod || e.rf ? e.warn.includes(m.warning || '') : e.warn === (m.warning || '')), `${n}: the card is what its manifest says`);
+  check(/^\w+\.c(pp)?$/.test(sourcesOfApp(n)[0]) && sourcesOfApp(n)[0].startsWith(n + '.') && m.picture === n + '.png' && e.title === m.title && e.text === m.description && e.author === (m.author || '') && e.cat === (m.mod ? 'Hardware mod' : m.category) && verText(e.ver) === m.version && (m.mod || e.rf ? e.warn.includes(m.warning || '') : e.warn === (m.warning || '')), `${n}: the card is what its manifest says`);
 }
 check(radio.ext.length === Math.min(EXTRA.length, 32) && new Set(radio.ext.map(m => m.id)).size === radio.ext.length, 'up to 32 of them in one radio: ' + radio.ext.map(m => `${m.id} ${m.name}`).join(', '));
 check(radio.shelf.free === 255 - radio.ext.reduce((a, m) => a + m.sectors, 0), `${radio.shelf.free * 4} KB left`);
@@ -116,6 +116,11 @@ r = await make(hello.replace('static bool s_redraw;', 'static bool s_redraw; sta
 check(r.m && unitsOf(r.m.size) === 2 && !((r.m.at - MODULES) / UNIT & 1), 'a bigger one: whole sectors: ' + (r.err || r.m.size + ' at ' + r.m.at.toString(16)));
 check(versionOf('x\n#define APP_VERSION "2.13"') === 0x20D && versionOf('') === 0x100, 'APP_VERSION');
 check(hasNeeds(files, '#define APP_NEEDS "BT_AclSend"') && !hasNeeds(files, '#define APP_NEEDS "BT_NoSuch"') && hasNeeds(files, ''), 'APP_NEEDS');
+{
+  const noZone = { ...files, 'src/module/feature.h': files['src/module/feature.h'].split('SYS_FEATURE_ZONE').join('SYS_FEATURE_OTHER') };
+  check(hasNeeds(files, '#define APP_NEEDS "SYS_FEATURE_ZONE"') && !hasNeeds(noZone, '#define APP_NEEDS "SYS_FEATURE_ZONE"'),
+    'APP_NEEDS a feature table, and not a system without it');
+}
 check(nameOf('// USER_APP("NO", \nUSER_APP("YES", a)') === 'YES', 'the name, not in a comment');
 
 // several files, and C++

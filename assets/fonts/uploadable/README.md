@@ -64,10 +64,13 @@ Host validation on 2026-12-12 against upstream v1.0.25:
 - The upstream C reader accepts both files and renders `A` with the expected pixels.
   The temporary host-test copy omits serialguard.c's embedded-only section attribute
   for macOS compilation; the font reader itself is unchanged.
-- Export regeneration and the existing compiled-in font-table checks pass.
+- Export and preview regeneration checks pass.
+- The existing `tests/fontpack_host.mjs` checks pass. The broader `make check` run
+  stops in the unchanged `appdata_host` test because macOS Clang rejects its
+  embedded `.ram2.appdata` section attribute.
 
 Run the browser-format check with Node and the upstream codec:
 
 ```sh
-node tests/ui_plus_fontpack_host.mjs /path/to/upstream/web/lib/fontpack.js
+node tests/ui_plus_fontpack_host.mjs
 ```

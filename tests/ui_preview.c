@@ -2,6 +2,7 @@
  * made-up scenes. tests/ui_preview.py builds it, checks the drawing stays on screen, and writes PNGs. */
 #include <stdio.h>
 #include <string.h>
+#include "driver/extflash.h"
 #include "driver/st7735s.h"
 #include "ui/screen_main.h"
 #include "ui/screen_menu.h"
@@ -17,6 +18,11 @@
 #include "ui/font9x12.h"
 #include "ui/font6x6.h"
 #endif
+
+/* no font installed: the previews draw channel names with the built-in font */
+void EXTFLASH_Read(uint32_t addr, uint8_t *b, uint32_t n) { (void)addr; memset(b, 0xFF, n); }
+unsigned THEME_FontGet(void) { return 0; }
+unsigned THEME_SysFontGet(void) { return 0; }
 
 bool test_pins[128];
 static uint16_t fb[LCD_HEIGHT][LCD_WIDTH];

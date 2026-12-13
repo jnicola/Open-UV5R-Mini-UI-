@@ -1,4 +1,4 @@
-/* UI+: temporary scan exclusions. The scanner reads map/f/n directly, as before.
+/* Temporary scan exclusions. The scanner reads map/f/n directly, as before.
  * Expiry is serviced outside the hop path. No flash writes and no allocation.
  * Session channel skips use the bitmap; VFO skips and timed channel skips share
  * 10 words (one per channel timer or session VFO, two per timed VFO). A full list

@@ -96,6 +96,9 @@ SMALL := $(addprefix $(BUILD)/src/,app/app.o app/version.o app/updater.o app/mon
   radio/txt.o radio/txtaes.o platform/jl_sdk/bt_glue.o platform/jl_sdk/fm_glue.o \
   platform/jl_sdk/bt_le.o radio/radio.o radio/rds.o app/rf.o app/apptx.o app/appdata.o driver/extflash.o driver/uart.o driver/crypt.o app/serialguard.o)
 $(SMALL): CFLAGS += -Oz
+# The screen's colors (ui/theme.c): the system's own units draw with the table it keeps, so COLOR_* read gTheme. A
+# module is linked on its own and cannot reach it, so it stays with the constants of ui/theme.h.
+$(OBJ): CFLAGS += -DTHEME_DYNAMIC
 $(BUILD)/src/app/version.o: FORCE
 FORCE:
 
@@ -268,6 +271,8 @@ check:
 	node tests/rf_example_host.mjs
 	node tests/pin_example_host.mjs
 	node tests/cps_host.mjs
+	node tests/fontpack_host.mjs
+	$(PYTHON) tests/fontpack_c_host.py
 	python tests/pin_host.py
 	python tests/analog_host.py
 	python tests/adc_host.py
@@ -276,6 +281,8 @@ check:
 	$(PYTHON) tests/flasher_guard.py
 	$(PYTHON) tests/extflash_fence_host.py
 	$(PYTHON) tests/zones_host.py
+	$(PYTHON) tests/theme_host.py
+	$(PYTHON) tests/userfont_host.py
 	$(PYTHON) tests/trim_wire_host.py
 	$(PYTHON) tests/nrfb_regs_host.py
 	gcc -fsyntax-only -std=c11 -Wall -Wextra -Isrc $(FEATURE_FLAGS) $(SRC)

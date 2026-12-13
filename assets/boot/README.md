@@ -2,6 +2,11 @@
 
 ## Variable-length callsign concept (v3)
 
+The personalized `ui-plus-alpine-n2dyl-v3.png` was created with the built-in image tool using
+`n2dyl-v3-prompt.txt`. Its `ui-plus-alpine-n2dyl-v3-128.png` export has been inspected at native
+size; `ui-plus-alpine-n2dyl-v3-128.rgb565` is the 32,768-byte radio export, low byte first.
+Radio upload/readback evidence is kept in `build/startup-n2dyl-v3-upload.json` when performed.
+
 `ui-plus-alpine-blank-v3.png` is the current callsign-free master. Its fixed navy panel extends
 nearly edge to edge, with approximately 5% margin on either side. Keep the panel and branding
 fixed regardless of callsign length.
@@ -18,7 +23,8 @@ to fill the panel. Extremely long inputs still need a readability limit determin
 
 These are concept images; no automatic text renderer is implemented. The v3 examples still need
 128 × 128 export and readability review before radio use. The green radio currently has the
-approved N2DYL v2 image below, uploaded and verified by a complete byte-for-byte readback.
+approved N2DYL v2 image below as of the v3 concept save, uploaded and verified by a complete
+byte-for-byte readback. The separately prepared N2DYL v3 export is ready for this update.
 
 ## Saved artwork and radio export
 

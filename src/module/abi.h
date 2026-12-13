@@ -16,6 +16,7 @@
 #include "app/memory.h"
 #include "app/rf.h"
 #include "app/serial.h"
+#include "app/zone.h"
 #include "bt/bt.h"
 #include "module/loader.h"
 #include "module/map.h"
@@ -23,6 +24,7 @@
 #include "radio/radio.h"
 #include "store/channels.h"
 #include "ui/textentry.h"
+#include "ui/theme.h"
 
 /* a struct an app is given: the size and every field's place, on a radio */
 _Static_assert(sizeof(void *) != 4 || (sizeof(Vfo_t) == 28 && offsetof(Vfo_t, freq) == 0 && offsetof(Vfo_t, step) == 4 && offsetof(Vfo_t, squelch) == 5 && offsetof(Vfo_t, volume) == 6 && offsetof(Vfo_t, narrow) == 7 && offsetof(Vfo_t, mod) == 8 && offsetof(Vfo_t, rx_tone) == 12 && offsetof(Vfo_t, tx_tone) == 14 && offsetof(Vfo_t, power) == 16 && offsetof(Vfo_t, tx_freq) == 20 && offsetof(Vfo_t, rx_only) == 24 && offsetof(Vfo_t, ptt_id) == 25 && offsetof(Vfo_t, wfm) == 26),
@@ -59,6 +61,10 @@ _Static_assert(sizeof(void *) != 4 || (sizeof(LaunchFeature_t) == 12 && offsetof
                "LaunchFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(MemoryFeature_t) == 12 && offsetof(MemoryFeature_t, size) == 0 && offsetof(MemoryFeature_t, rev) == 2 && offsetof(MemoryFeature_t, save) == 4 && offsetof(MemoryFeature_t, remove) == 8),
                "MemoryFeature_t changed: an app built against the old one reads it wrong");
+_Static_assert(sizeof(void *) != 4 || (sizeof(ZoneFeature_t) == 12 && offsetof(ZoneFeature_t, size) == 0 && offsetof(ZoneFeature_t, rev) == 2 && offsetof(ZoneFeature_t, get) == 4 && offsetof(ZoneFeature_t, set) == 8),
+               "ZoneFeature_t changed: an app built against the old one reads it wrong");
+_Static_assert(sizeof(void *) != 4 || (sizeof(ThemeFeature_t) == 36 && offsetof(ThemeFeature_t, size) == 0 && offsetof(ThemeFeature_t, rev) == 2 && offsetof(ThemeFeature_t, get) == 4 && offsetof(ThemeFeature_t, set) == 8 && offsetof(ThemeFeature_t, reset) == 12 && offsetof(ThemeFeature_t, font_get) == 16 && offsetof(ThemeFeature_t, font_set) == 20 && offsetof(ThemeFeature_t, font_info) == 24 && offsetof(ThemeFeature_t, sysfont_get) == 28 && offsetof(ThemeFeature_t, sysfont_set) == 32),
+               "ThemeFeature_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(ModRow_t) == 16 && offsetof(ModRow_t, def) == 0 && offsetof(ModRow_t, name) == 4 && offsetof(ModRow_t, ver) == 8 && offsetof(ModRow_t, size) == 10 && offsetof(ModRow_t, id) == 12 && offsetof(ModRow_t, flags) == 13 && offsetof(ModRow_t, shelf) == 14),
                "ModRow_t changed: an app built against the old one reads it wrong");
 _Static_assert(sizeof(void *) != 4 || (sizeof(TextEntry_t) == 16 && offsetof(TextEntry_t, buf) == 0 && offsetof(TextEntry_t, max) == 4 && offsetof(TextEntry_t, len) == 5 && offsetof(TextEntry_t, kind) == 6 && offsetof(TextEntry_t, numbers) == 7 && offsetof(TextEntry_t, tap_key) == 8 && offsetof(TextEntry_t, tap_i) == 9 && offsetof(TextEntry_t, tap_ms) == 12),
