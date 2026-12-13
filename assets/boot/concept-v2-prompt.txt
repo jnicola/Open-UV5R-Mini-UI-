@@ -1,0 +1,13 @@
+Create a new square radio startup-screen artwork inspired by the screen artwork in the user's attached photograph. The photograph is a STYLE REFERENCE ONLY: do not depict the Icom radio, its bezel, knobs, room, or photograph. Output just the flat square artwork, edge to edge.
+
+Intended device: Baofeng UV-5R Mini, a tiny 128x128 color pixel screen. This is an enlarged concept preview of that low-resolution graphic. Design with large simple shapes and bold readable lettering that will survive reduction to 128x128. Attractive adventure/outdoor radio branding, like the reference's mountain-and-sunset logo, not a plain text screen.
+
+Background: dramatic orange and coral sunset with a small warm yellow horizon; indigo/cobalt alpine mountain layers, snowy cyan-white peaks at the top-middle, dark pine silhouettes along the bottom corners. Use restrained bands of color and recognizable silhouettes instead of intricate detail. Strong contrast, rugged polished retro outdoor-sticker aesthetic. Emulate the reference's bold forward-slanted outlined lettering and mountain emblem, with a small red radio-wave motif near a peak if it fits cleanly.
+
+Text hierarchy:
+1. Large dominant centered "UI+" in the upper-middle, bold forward-slanted display lettering, pale icy white/cyan face with dark navy outline and subtle dimensional red/orange accent. Make the PLUS sign clearly visible.
+2. Centered beneath it: "N2DYL" in prominent clean white lettering on a dark contrasting area. This callsign must occupy its own uncluttered horizontal region, which can later accommodate other users' callsigns.
+3. At the bottom, smaller but readable "by" on its own line and the exact text "Repeater-scores.app" on ONE line, using compact simple lettering that fits across 128 pixels (approximately five-pixel glyphs plus spacing). Provide a dark simple backdrop behind this footer for legibility.
+
+Exact text ONLY: "UI+", "N2DYL", "by", "Repeater-scores.app".
+Do not retain the reference's large REPEATER SCORES.APP headline or the Stay Red Shred Onwards slogan. No other text. No simulated loading bars, borders, device mockups, photographic scenery, micro-details, or presentation labels. Keep the sunset and mountains visually exciting while leaving typography exceptionally readable. Square composition, full artwork fills the canvas.

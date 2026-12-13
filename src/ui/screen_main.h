@@ -28,8 +28,8 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 
 typedef struct {
 	uint32_t freq;          /* receive frequency, 10 Hz units */
-	char     big[13];       /* shown instead of the frequency when set (channel name or number): large up to 9
-	                         * characters, longer on two smaller lines (one 9x12 line with UI_PLUS_FONT) */
+	char     big[17];       /* shown instead of the frequency when set (channel name or number): large up to 9
+	                         * characters, longer on two smaller lines (a scrolling 12.5-character 9x12 window with UI_PLUS_FONT) */
 	char     label[13];     /* small text by the badge: channel name or "CH-012"; "" shows "VFO" */
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */
 	uint8_t  tone_kind;     /* UI_TONE_* */
@@ -48,6 +48,7 @@ typedef struct {
 } UiSide_t;
 
 typedef struct {
+	uint32_t now_ms;       /* monotonic time for selected-name scrolling */
 	UiSide_t side[2];       /* 0 = A, 1 = B */
 	uint8_t  active;        /* the side keys act on */
 	bool     single;        /* WATCH MODE SINGLE VFO: only the active side is drawn, with more room */
@@ -64,6 +65,9 @@ typedef struct {
 } UiMain_t;
 
 /* Draw what differs from the last call; full = everything (after another screen was shown). */
+/* Pixel offset in a 113px viewport. One pass, 3 s at both ends, 350 ms steps;
+ * resets to zero and stays there after the final hold. */
+unsigned UI_NameOffset(unsigned len, uint32_t elapsed_ms);
 void UI_MainDraw(const UiMain_t *v, bool full);
 
 /* "145.52000" from 10 Hz units (9 characters, a leading space below 100 MHz). */

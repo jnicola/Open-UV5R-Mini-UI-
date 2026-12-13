@@ -3,6 +3,7 @@
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
   { at: '2026-12-13T05:12:28Z', text: 'UI+ timed scan skips; TEMP SKIP in BUTTON MAP' },
+  { at: '2026-12-11T06:20:00Z', text: 'UI+ 16-character names: one scroll, three-second holds' },
   { at: '2026-12-11T00:03:00Z', text: 'UI+ small status text has rounded badges again' },
   { at: '2026-12-11T00:02:00Z', text: 'UI+ names stand out above smaller supporting text' },
   { at: '2026-12-11T00:01:00Z', text: 'SHOW A/B AS: NAME + FREQ shows both on separate rows' },

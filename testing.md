@@ -8,11 +8,63 @@ UI+ upstream keypad merge (`b6038d0`, PR #56): NRF fonts-off/on and NRFB debug t
 default features and SDK libraries. Both UI preview suites passed; the NAME + FREQ images match the committed
 UI+ previews byte for byte. `make check` still stops at the existing macOS `.ram2.appdata` section error.
 The keypad emulator test could not run here: the ISA checkout and ELF artifacts are missing. Upstream's checked
-hardware result below belongs to Sean's NRF; this merged UI+ build still needs its own radio check.
+hardware result below belongs to Sean's NRF; keypad behavior on Jesse's radio still needs a physical check.
+
+## UI+ cable flash and startup (2026-12-10)
+
+Flashed commit `3ad376b` as `3ad376b-ui-plus` on Jesse's NRF (original V0.27 / hardware V1.7).
+The checked upstream updater reported success; read-only runtime queries confirmed that exact build ID and
+MAIN screen in receive mode. Both display-option lists returned `NAME|CH #|FREQ|NAME + FREQ`.
+Existing selections remained A = FREQ, B = NAME. Physical LCD readability, keypad behavior and RF operation
+have not been verified for this build.
+
+The Prolific cable on macOS needed 19200 baud with 32-byte chunks and a 1 ms gap during the app's loader
+fetch, then normal unpaced packets at 19200 for the loader. Unpaced app transfers stalled; pacing the loader
+also caused it to reject the transfer before firmware erase. The successful run used the upstream byte-range,
+image and variant checks unchanged. Local evidence: `build/ui-plus-flash-manifest.json`,
+`build/ui-plus-hardware-flash.json`, `build/ui-plus-runtime-verification.json` and the trace referenced there.
+
+## UI+ one-pass name scrolling (2026-12-10)
+
+The 113-pixel name window shows 12 complete characters and five pixels of the next. The selected name waits
+three seconds, advances in 9-pixel steps (with a shorter final step), holds the end for three seconds, then
+jumps to the beginning and stays there. Names of 12 characters or fewer and inactive panels remain still.
+Host pixel checks cover both layouts, both display modes, receive-only channels, exact timing boundaries,
+13–16-character names, and reset/entry transitions. NRF font-off/font-on and NRFB debug builds linked with
+all default features and SDK libraries. The font-on system grew 48 bytes: NRF 217,780 / 311,296 bytes,
+NRFB debug 218,324 / 311,296 bytes. Package CRCs, pinned loader, stock-byte and app-window checks passed.
+
+Flashed NRF build `ui-plus-once-b1e23865` on 2026-12-10 at 57,600 loader baud in 403.97 seconds,
+versus 458.33 seconds at 38,400. The app stage remained at 19,200 baud with 1 ms chunk pacing.
+The app stage retried one packet; the loader requested the final block again once. The updater reported
+success, and read-only queries confirmed the exact build ID, MAIN screen and 16-character CH NAME limit.
+Physical review of this revision is pending. Evidence: `build/ui-plus-one-pass-manifest.json`,
+`build/ui-plus-one-pass-hardware-flash.json` and `build/ui-plus-one-pass-runtime-verification.json`.
+
+- [ ] On a 16-character channel, verify the initial three-second hold, final three-second hold, reset and no repeat.
+- [ ] Check partial characters at both ends and names of 13, 14 and 15 characters.
+- [ ] Change channels after the scroll finishes; the new channel should start its own single pass.
+
+## UI+ 16-character names and scrolling (2026-12-10)
+
+Host checks and target links are recorded in [CHANNEL-NAMES](docs/CHANNEL-NAMES.md).
+Flashed NRF build `ui-plus-names-e99d1b40` on 2026-12-10. The updater reported success; read-only runtime
+queries confirmed the build ID, MAIN screen, and CH NAME maximum of 16. Loader transfer at 38,400 baud
+completed in 458.33 seconds versus 618.83 seconds at 19,200 for the previous build. App stage kept 19,200 baud
+and 1 ms chunk pacing; loader used normal packets. The final block was retried once. Physical scrolling and
+long-name persistence checks below remain pending. Logs: `build/ui-plus-long-names-hardware-flash.json` and
+`build/ui-plus-long-names-runtime-verification.json`.
+
+- [ ] Edit a 16-character name on the keypad and through connected settings; restart and verify all characters.
+- [ ] Read/write long names with the UI+ editor, including CSV, sorting and its version-2 backup.
+- [ ] In NAME mode, check the selected long name scrolls with pauses; the inactive name stays still.
+- [ ] Repeat in SINGLE VFO and NAME + FREQ, with receive-only channels; changing channels restarts scrolling.
+- [ ] Short names stay still; scanning, transmitting and frequency entry reset scrolling without stale pixels.
+- [ ] CHIRP still reads the first 12 characters; metadata edits preserve the full name on UI+.
 
 ## UI+ optional 9×12 font (2026-12-10)
 
-Host previews and NRF/NRFB target links passed; no radio test yet. Build with `ENABLE_UI_PLUS_FONT=1`.
+Host previews and NRF/NRFB target links passed. The font-enabled build booted on NRF; physical font review is pending. Build with `ENABLE_UI_PLUS_FONT=1`.
 
 - [ ] Read 10–12-character names at a glance on the physical LCD, including O/0, I/1, M/W and punctuation.
 - [ ] Change between long names, short names and frequencies in single and dual VFO layouts; no leftover pixels.
@@ -617,6 +669,17 @@ Needs a zone table in the radio (MM9PDY's MMZ1 format, written over the programm
 - [ ] Key help (hold the flashlight key) on the main screen, the menu and some apps: a table of keys and actions; UP/DOWN scroll it, EXIT goes back. Buttons set in BUTTON MAP are listed at the top on the main screen, and at the end in the app they open.
 - [ ] RADIO_TxPitch (RICKROLL, on a second radio): the melody and the second voice are heard, notes change cleanly, EXIT ends the transmission, voice PTT works normally afterwards. A DTMF key during it does not leave it silent.
 - [ ] MENU, SYSTEM, AWAKE LED (under CHG SLEEP), off by default. Off: only the sleeping radio shows a LED, a red flash every 5 s. On: the green LED also flashes briefly every 5 s while the radio is awake and listening; it does not flash during a transmission or while a signal is open. The setting is still there after a restart. (Sean on one NRF radio, 2026-12-09: "that works"; which parts of this box were tried was not said.)
+
+## UI+ daylight readability
+
+Test-unit identification: the user's original radio is green; the second radio is black.
+Case color is an identifier for these two units, not proof of their hardware variant.
+
+- [x] User's green radio (original NRF V0.27 / hardware V1.7): midpoint-gray build `ui-plus-day-fb397423` flashed at 57,600 baud.
+      Runtime identity matched after restart; main screen, 16-character name limit and display choices responded.
+
+- [ ] In bright sunlight, the lighter gray unselected channel name, frequency, label and tags are readable;
+      switch A/B and confirm that white text and the blue marker still identify the selected channel clearly.
 
 ## UI+ timed temporary skip
 

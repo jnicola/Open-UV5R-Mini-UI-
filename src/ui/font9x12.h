@@ -10,4 +10,7 @@
  * lowercase folded to uppercase, other bytes drawn as '?'. System-side API;
  * not yet exported to dynamically loaded apps. Enable with ENABLE_UI_PLUS_FONT=1. */
 uint8_t UI_PrintString9x12(const char *str, uint8_t x, uint8_t y, uint16_t fg, uint16_t bg);
+/* Opaque pixel window, including partial edge glyphs and blank space past the text. */
+void UI_PrintWindow9x12(const char *str, uint8_t x, uint8_t y, uint8_t width, unsigned offset,
+                      uint16_t fg, uint16_t bg);
 #endif

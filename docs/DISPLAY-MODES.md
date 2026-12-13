@@ -17,7 +17,7 @@ Under **MENU → SYSTEM → SHOW A AS / SHOW B AS**, each side has these choices
 | NAME + FREQ | Full channel name on one row, full receive frequency immediately below it; channel number and zone remain in the header. |
 
 NAME + FREQ uses the optional UI+ 9×12 font for names when built with `ENABLE_UI_PLUS_FONT=1`. Without that asset,
-names use the existing 6×8 font on one line. Both fit all 12 stored characters. With UI+ fonts enabled, the header,
+names use the existing 6×8 font on one line. UI+ names now hold 16 characters; the 9×12 layout scrolls names beyond 12 on the selected side ([details](CHANNEL-NAMES.md)). With UI+ fonts enabled, the header,
 frequency and status indicators use a compact 6×6 font; header/frequency are plain muted gray, and status indicators
 have rounded badges 7 pixels high. Without UI+ fonts, these details use the existing 6×8 font and 9-pixel badges.
 The frequency keeps all five decimal places (for example `446.00625`). Empty names show `CH-001` in the name row. VFO mode retains its
@@ -31,8 +31,16 @@ Host checks cover menu-to-storage mapping, A/B selection, name/frequency formatt
 settings save/reload, codeplug settings, and partial/full redraws when switching layouts, typing, receiving or
 transmitting. NRF builds with/without the font and NRFB with the font plus debugging linked with all default
 features, including FM/Bluetooth libraries. `make check` remains blocked by the existing macOS ELF-section error
-in `appdata_host`; the display, settings, codeplug and preview tests passed separately. These changes have not
-been flashed or tested on a physical LCD.
+in `appdata_host`; the display, settings, codeplug and preview tests passed separately. Build `3ad376b-ui-plus` was flashed on an NRF radio (original V0.27 / hardware V1.7); runtime queries confirmed
+the build ID and both four-choice display lists. Physical LCD review and display-mode behavior remain pending.
 
 Previews: run `python tests/ui_preview.py --font9x12`; see `build/ui-font9x12/main_name_freq.png` and
 `main_name_freq_single.png`. Run without the flag to check the fallback font.
+
+## Daylight readability
+
+The unselected channel uses RGB 148/153/163 for its name or frequency, label, side marker and status tags.
+The selected channel retains white main text and its blue selection marker. RX/TX colors retain precedence.
+This improves text contrast; it does not change backlight output. BACKLIGHT controls its timeout only.
+Host UI previews pass. NRF build `ui-plus-day-fb397423` was flashed and its runtime identity verified on
+2026-12-12; visibility in direct sunlight still needs a radio check.

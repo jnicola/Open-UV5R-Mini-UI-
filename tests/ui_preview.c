@@ -940,6 +940,60 @@ int main(int argc, char **argv)
 				}
 	}
 #endif
+
+#if UI_PLUS_FONT
+	/* Long names: crop a reference strip made with the original whole-glyph renderer. */
+	{
+		UiMain_t n = {0}, ref;
+		uint16_t keep[128][128], strip[12][16 * 9];
+		side(&n.side[0], 14652000u, "001 146.520", UI_TONE_NONE, "");
+		side(&n.side[1], 44200000u, "002 442.000", UI_TONE_NONE, "");
+		strcpy(n.side[0].big, "MOUNT HOOD NORTH");
+		strcpy(n.side[1].big, "ABCDEFGHIJKLMNOP");
+		for (unsigned c=0;c<16;c++) {
+			char glyph[2]={n.side[0].big[c],0};
+			UI_PrintString9x12(glyph,0,0,COLOR_TEXT,COLOR_BG);
+			for(unsigned y=0;y<12;y++) memcpy(strip[y]+c*9,fb[y],9*sizeof(uint16_t));
+		}
+		n.battery=4;
+		for(unsigned single=0;single<2;single++) for(unsigned combined=0;combined<2;combined++) for(unsigned rx=0;rx<2;rx++) {
+			n.single=single;n.side[0].name_freq=combined;n.side[0].rx_only=rx;
+			const unsigned times[]={0,2999,3000,3349,3350,3699,3700,4049,4050,7049,7050,20000,0xffffffffu};
+			const unsigned offsets[]={0,0,9,9,18,18,27,27,31,31,0,0,0};
+			for(unsigned k=0;k<sizeof times/sizeof *times;k++) {
+				n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=times[k];UI_MainDraw(&n,false);
+				memcpy(keep,fb,sizeof fb);
+				if (UI_NameOffset(16,times[k]) != offsets[k]) { printf("scroll offset at %u\n",times[k]);bad++; }
+				ref=n;UI_MainDraw(&ref,true);
+				unsigned x=rx?15:10, y=single?(combined?44:47):(combined?27:28);
+				for(unsigned row=0;row<12;row++) memcpy(fb[y+row]+x,strip[row]+offsets[k],113*sizeof(uint16_t));
+				if(memcmp(keep,fb,sizeof fb)) { printf("scroll pixels at %u single=%u combined=%u rx=%u\n",times[k],single,combined,rx);bad++; }
+			}
+		}
+		/* Pause/reset while scanning, transmitting, switching sides, and after renaming to a short name. */
+		n.single=false;n.side[0].name_freq=false;n.side[0].rx_only=false;
+		for(unsigned state=0;state<5;state++) {
+			n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=4050;UI_MainDraw(&n,false);
+			ref=n;ref.now_ms=4100;
+			if(state==0) ref.scan=true;
+			if(state==1) ref.side[0].state=UI_STATE_TX;
+			if(state==2) ref.active=1;
+			if(state==3) strcpy(ref.side[0].big,"SHORT");
+			if(state==4) strcpy(ref.entry,"146.52000");
+			UI_MainDraw(&ref,false);memcpy(keep,fb,sizeof fb);UI_MainDraw(&ref,true);
+			if(memcmp(keep,fb,sizeof fb)) {printf("scroll reset %u\n",state);bad++;}
+		}
+		for(unsigned len=0;len<=12;len++) for(unsigned t=0;t<10000;t+=137) if(UI_NameOffset(len,t)) bad++;
+		for(unsigned len=13;len<=16;len++) {
+			unsigned end=len*9-113, end_at=3000+(len-13)*350;
+			if(UI_NameOffset(len,2999) || UI_NameOffset(len,end_at)!=end || UI_NameOffset(len,end_at+2999)!=end
+			   || UI_NameOffset(len,end_at+3000) || UI_NameOffset(len,60000)) bad++;
+			for(unsigned t=0;t<10000;t+=137) if(UI_NameOffset(len,t)>end) bad++;
+		}
+		n.now_ms=0;UI_MainDraw(&n,true);snprintf(path,sizeof path,"%s/main_name_scroll_start.ppm",dir);dump(path);
+		n.now_ms=4050;UI_MainDraw(&n,false);snprintf(path,sizeof path,"%s/main_name_scroll_end.ppm",dir);dump(path);
+	}
+#endif
 	if (bad) {
 		printf("FAIL: %u pixels or windows off the screen\n", bad);
 		return 1;

@@ -3,6 +3,9 @@
 An original, editable pixel font for community firmware builds. It lives in the repository and is excluded from
 the default build. The font and renderer use the repository's [licence](../LICENSE.md). No external font was copied.
 
+For firmware with upstream v1.0.25's font-upload feature, [uploadable `.fnt` versions](../assets/fonts/uploadable/README.md)
+are available separately, with editable artwork, previews and an exporter. They do not require a firmware rebuild.
+
 Each cell is **9 pixels wide × 12 pixels high**, including one blank column on the right and one blank row below.
 The ink area is at most 8×11. Twelve characters occupy 108 pixels, leaving 20 pixels across the 128-pixel screen.
 The glyph data occupies 704 bytes of read-only storage; the renderer adds code, but no static RAM.
@@ -22,7 +25,7 @@ make ENABLE_UI_PLUS_FONT=1 TOOLCHAIN=/path/to/pi32v2-llvm/bin
 
 This enables one-line rendering for 10–12-character names on the main screen. Shorter names and frequency displays
 keep their current font in the original display modes. In **NAME + FREQ**, all names use 9×12 and the full frequency
-appears underneath in 6×6. Channel storage remains limited to 12 characters. The original two-line layout remains
+appears underneath in 6×6. UI+ stores up to 16 characters; names beyond 12 scroll on the selected side ([details](CHANNEL-NAMES.md)). The original two-line layout remains
 available by building with the switch off. The new font is system-only; the boot/update core uses its existing font.
 
 Other system screens can use the shared renderer when the build switch is enabled:

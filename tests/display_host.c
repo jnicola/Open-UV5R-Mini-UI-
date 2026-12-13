@@ -44,6 +44,12 @@ int main(void)
             assert(u.name_freq == (k == 3));
             assert(!strcmp(u.big, k == 1 ? "CH-999" : k == 2 ? "" : "NORTH COUNTY"));
         }
+        side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKLMNOP");
+        assert(!strcmp(u.big, "ABCDEFGHIJKLMNOP"));
+        *it.var = 0;
+        side_view(&u, n, &vf, true, 0, "ABCDEFGHIJKLMNOP");
+        assert(!strcmp(u.big, "ABCDEFGHIJKLMNOP"));
+        *it.var = 3;
         zones[n] = 1;
         side_view(&u, n, &vf, true, 0, "NORTH COUNTY");
         assert(u.name_freq && !strcmp(u.big, "NORTH COUNTY") && !strcmp(u.label, "001 LOCAL"));
