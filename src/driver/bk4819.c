@@ -196,8 +196,9 @@ BK4819_CssScanResult_t BK4819_GetCxCSSScanResult(uint32_t *cdcss, uint16_t *ctcs
  * notes of the UV-K5 open firmware (DualTachyon, Apache-2.0), used as a reference only; this code is written fresh.
  */
 
-/* REG_47 = 0x6040 | type << 8 (V0.04: 0x6042 | type << 8); the stock app uses 0x6040 | 0x600 for AM on this radio
- * (sub_01E40AA0, table at 0x01E5DF08: 0x000 mute, 0x100 FM, 0x200, 0x300 beep, 0x600 AM). */
+/* REG_47 = 0x6040 | type << 8 (V0.04: 0x6042 | type << 8); the types are the UV-K5's (BK4819_AF_t)
+ * (sub_01E40AA0, table at 0x01E5DF08: 0x000 mute, 0x100 FM, 0x200, 0x300 beep, 0x600). For AM it ORs the entry
+ * into 0x6640 instead of 0x6040, so AM audio is type 7. */
 void BK4819_SetAF(BK4819_AF_t af)
 {
 	BK4819_WriteRegister(BK4819_REG_47, (uint16_t)(gVariantRf.af | ((uint16_t)af << 8)));
@@ -467,6 +468,15 @@ void BK4819_TxTonesOff(void)
 	BK4819_TxTonePair(0, 0);
 	BK4819_WriteRegister(BK4819_REG_24, (uint16_t)(BK4819_ReadRegister(BK4819_REG_24) & ~0x20u));
 	BK4819_WriteRegister(BK4819_REG_70, 0);
+}
+
+/* The tone mode while transmitting, without the local monitor: REG_30 = 0xC3FA (the mic out, the tone generator's
+ * audio path on), back to 0xC1FE. Written straight over the transmit value, as the UV-K5 open firmware's
+ * EnableTXLink does, not through 0 first: a 0 stops the VCO and PA for a moment, and on a 40 ms roger beep the gap and
+ * the recalibration took most of the tone (issue 96). AF stays muted: the sound heard locally is the MCU's (app.c). */
+void BK4819_TxToneMode(bool on)
+{
+	BK4819_WriteRegister(BK4819_REG_30, on ? 0xC3FA : BK4819_REG30_TX_ON);
 }
 
 void BK4819_TxMonitor(bool on)
