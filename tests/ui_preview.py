@@ -13,7 +13,8 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-OUT = os.path.join(ROOT, 'build', 'ui')
+NAMES16 = '--names16' in sys.argv
+OUT = os.path.join(ROOT, 'build', 'ui-names16' if NAMES16 else 'ui')
 SCALE = 4
 
 
@@ -46,7 +47,7 @@ def main():
                     os.path.join(SRC, 'ui', 'userfont.c'),
                     os.path.join(SRC, 'ui', 'icons.c'),
                     os.path.join(SRC, 'app', 'weather.c'), os.path.join(SRC, 'app', 'heard.c'),
-                    '-o', exe], check=True)
+                    '-o', exe] + (['-DCHANNEL_NAMES16=1', os.path.join(SRC,'ui','font9x12.c')] if NAMES16 else []), check=True)
     r = subprocess.run([exe, OUT])
     for fn in sorted(os.listdir(OUT)):
         if fn.endswith('.ppm'):
