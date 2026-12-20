@@ -846,3 +846,10 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 - [-] A BT_Raw app (APRS KISS 1.91) with `addr` = 2 is found by a Garmin MARQ Aviator Gen 2 (Connect IQ 6.0.4), which connects and runs KISS over BLE (NRF, SA0RUN, per the pull request; not tried by the maintainer)
 - [ ] `addr` = 1 (static random): the same app is found by a phone (nRF Connect) and by the watch, and its address differs from the serial link's
 - [ ] `addr` = 0 (default): as before, BITCHAT beside the remote still connects, and the advert is still not found by the Garmin watch
+
+## NAME + FREQ contribution
+
+- [ ] On NRF and NRFB, select NAME + FREQ independently for A and B; check single/dual views, unnamed channels, zones and settings after restart.
+- [ ] Check scan, hold, RX/TX and frequency entry transitions with normal and compact fonts, including an uploaded NAME font and receive-only channels.
+
+Host selection/persistence and renderer transition tests pass. All 44 existing upstream previews match with compact fonts on and off. The exact extracted build has not been tested on hardware. See [NAME-FREQUENCY](docs/NAME-FREQUENCY.md).
