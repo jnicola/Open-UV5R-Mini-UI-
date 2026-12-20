@@ -4,7 +4,7 @@
 #include <string.h>
 #include "store/channels.h"
 static unsigned char flash[0x200000];
-static int fail_write;
+static int fail_write, cut_program = -1;
 void EXTFLASH_Read(uint32_t a, uint8_t *b, uint32_t n) { assert(a + n <= sizeof flash); memcpy(b, flash + a, n); }
 static void allowed(uint32_t a, uint32_t n) {
  assert((a < 0x8000 && n <= 0x8000 - a) || (a >= CHANNEL_NAMES_ADDR && a < CHANNEL_NAMES_END && n <= CHANNEL_NAMES_END - a));
@@ -12,6 +12,11 @@ static void allowed(uint32_t a, uint32_t n) {
 int EXTFLASH_Erase4K(uint32_t a) { allowed(a,4096); assert(!(a & 4095)); if (fail_write) return -1; memset(flash+a,255,4096); return 0; }
 int EXTFLASH_Program(uint32_t a, const uint8_t *b, uint32_t n) {
  allowed(a,n); if (fail_write) return -1;
+ if(cut_program>=0 && a>=CHANNEL_NAMES_ADDR) {
+  unsigned stop=(unsigned)cut_program<n?(unsigned)cut_program:n;
+  for(unsigned i=0;i<stop;i++) flash[a+i]&=b[i];
+  return -1;
+ }
  for (unsigned i=0;i<n;i++) { assert((flash[a+i]&b[i])==b[i]); flash[a+i]=b[i]; } return 0;
 }
 static void expect(unsigned n, const char *want) { char got[17]; assert(CHANNEL_LoadName(n,got)); assert(!strcmp(got,want)); }
@@ -40,6 +45,17 @@ int main(void) {
  assert(!CHANNEL_Delete(0)); assert(!CHANNEL_Save(0,&c));expect(0,"TWELVE CHARS");expect(1,"LONG CHANNEL ABC");
  assert(!CHANNEL_Rename(0,"ABCDEFGHIJKLMNOP"));
  FILE *f=fopen("build/channel-name-vector.bin","wb");assert(f);fwrite(flash,1,32,f);fwrite(flash+CHANNEL_NAMES_ADDR,1,8,f);fclose(f);
+ /* Interrupt an erase/rewrite at every byte of its first record and the sector boundaries.
+  * The prefix survives; CRC-invalid suffixes fall back. Other suffixes may be lost: not atomic. */
+ unsigned char snapshot[8192];memcpy(snapshot,flash+CHANNEL_NAMES_ADDR,sizeof snapshot);
+ for(unsigned cut=0;cut<=4096;cut+=(cut<40?1:4056)) {
+  memcpy(flash+CHANNEL_NAMES_ADDR,snapshot,sizeof snapshot);cut_program=(int)cut;
+  assert(CHANNEL_Rename(0,"ABCDEFGHIJKLZZZZ"));cut_program=-1;
+  char back[17];assert(CHANNEL_LoadName(0,back));
+  assert(!strcmp(back,"ABCDEFGHIJKL")||!strcmp(back,"ABCDEFGHIJKLZZZZ"));
+  Channel_t legacy;assert(CHANNEL_Load(0,&legacy));assert(!strcmp(legacy.name,"ABCDEFGHIJKL"));
+ }
+ memcpy(flash+CHANNEL_NAMES_ADDR,snapshot,sizeof snapshot);
  for(unsigned i=0xF000;i<0x10000;i++) assert(flash[i]==0x5A);
  puts("channel_names_host: boundaries, ABI, persistence, rename, legacy edits, 64 bit corruptions, failed writes and calibration passed");
 }

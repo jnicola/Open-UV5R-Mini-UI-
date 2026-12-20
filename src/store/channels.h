@@ -19,13 +19,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "store/settings.h"
+#include "driver/extflash_map.h"
 
 #define CHANNEL_COUNT 999u
 #define CHANNEL_SIZE  32u
+#ifndef CHANNEL_NAMES16
+#define CHANNEL_NAMES16 0
+#endif
+#if CHANNEL_NAMES16
 #define CHANNEL_NAME_MAX 16u
+#else
+#define CHANNEL_NAME_MAX 12u
+#endif
 /* UI+ suffixes: 999 eight-byte records (four ASCII bytes + CRC32), in previously blank flash. */
-#define CHANNEL_NAMES_ADDR 0xBE000u
-#define CHANNEL_NAMES_END  0xC0000u
+#define CHANNEL_NAMES_ADDR EXTFLASH_NAMES_LO
+#define CHANNEL_NAMES_END  EXTFLASH_NAMES_HI
+_Static_assert(CHANNEL_COUNT * 8u <= CHANNEL_NAMES_END - CHANNEL_NAMES_ADDR, "channel suffix allocation");
 
 typedef struct {
 	uint32_t rx, tx;          /* 10 Hz; tx 0 = receive only */

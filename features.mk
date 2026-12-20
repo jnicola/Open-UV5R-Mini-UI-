@@ -125,6 +125,11 @@ ENABLE_FAST_SCAN    ?= 1
 # SYS_Feature stays in the image, answering NULL, so an app that uses it still installs and works with key() only.
 ENABLE_INPUT        ?= 1
 
+# Optional 16-character channel names, stored separately from the stock 12-byte names.
+# Includes single-line 9x12 names with scrolling and a bundled font fallback. A selected 9x12 NAME slot
+# takes priority; names never wrap. Existing apps and CHIRP retain their 12-character interface.
+ENABLE_CHANNEL_NAMES16 ?= 0
+
 # Community fonts: 9x12 channel names and 6x6 supporting text in NAME + FREQ. Opt in per build.
 ENABLE_UI_PLUS_FONT ?= 0
 
@@ -132,7 +137,7 @@ ENABLE_UI_PLUS_FONT ?= 0
 # issue 62). The update mode is not changed: it keeps reading PA4.
 ENABLE_SWAP_PTT     ?= 0
 
-FEATURE_FLAGS := -DUI_PLUS_FONT=$(ENABLE_UI_PLUS_FONT) -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
+FEATURE_FLAGS := -DCHANNEL_NAMES16=$(ENABLE_CHANNEL_NAMES16) -DUI_PLUS_FONT=$(ENABLE_UI_PLUS_FONT) -DINPUT_ENABLE=$(ENABLE_INPUT) -DPROGRAM_ENABLE=$(ENABLE_CHIRP) -DPROGRAM_SCREEN_TEST=$(ENABLE_SCREEN_TEST) \
                  -DSETTINGS_ENABLE_SAVE=$(ENABLE_SAVE) -DRADIO_ENABLE_TX=$(ENABLE_TX) -DLCD_HW_SPI=$(ENABLE_LCD_SPI) \
                  -DTXLOCK_REGIONS=$(ENABLE_REGIONS) -DTXLOCK_REGION=$(REGION) -DTXLOCK_UNLOCK=$(ENABLE_TX_UNLOCK) \
                  -DKEYTEST_ENABLE=$(ENABLE_KEYTEST) \

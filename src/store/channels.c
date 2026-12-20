@@ -74,6 +74,7 @@ bool CHANNEL_Load(uint16_t n, Channel_t *ch)
 
 /* Bind a suffix to its RX frequency and exact stock name. A legacy programmer changing either makes it stale.
  * CRC32 includes the suffix itself and a format-specific seed; invalid/partial records fall back to 12 chars. */
+#if CHANNEL_NAMES16
 static uint32_t name_crc(const uint8_t rec[32], const uint8_t tail[4])
 {
 	uint32_t crc = 0x55494E31u;
@@ -101,20 +102,26 @@ static bool name_tail(uint16_t n, const uint8_t rec[32], uint8_t tail[8])
 	       && tail[6] == (uint8_t)(crc >> 16) && tail[7] == (uint8_t)(crc >> 24);
 }
 
+#endif
+
 bool CHANNEL_LoadName(uint16_t n, char name[CHANNEL_NAME_MAX + 1u])
 {
-	uint8_t rec[32], tail[8];
+	uint8_t rec[32];
 	Channel_t ch;
 	name[0] = 0;
 	if (n >= CHANNEL_COUNT) return false;
 	EXTFLASH_Read(32u * n, rec, 32);
 	if (!CHANNEL_Decode(rec, &ch)) return false;
 	for (unsigned i = 0; i < 13; i++) name[i] = ch.name[i];
+
+#if CHANNEL_NAMES16
+	uint8_t tail[8];
 	if (name_tail(n, rec, tail)) {
 		for (unsigned i = 0; i < 12; i++) name[i] = (char)rec[20 + i];
 		for (unsigned i = 0; i < 4; i++) name[12 + i] = (char)tail[i];
 		name[16] = 0;
 	}
+#endif
 	return true;
 }
 
@@ -200,7 +207,11 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 	unsigned i;
 
 	if ((a & 31u) || (a >= CHANNEL_COUNT * CHANNEL_SIZE && (a < STORE_LO || a >= STORE_HI)
-	    && (a < CHANNEL_NAMES_ADDR || a >= CHANNEL_NAMES_END)))
+
+#if CHANNEL_NAMES16
+	    && (a < CHANNEL_NAMES_ADDR || a >= CHANNEL_NAMES_END)
+#endif
+	    ))
 		return -1;
 	EXTFLASH_Read(a, old, sizeof old);
 	for (i = 0; i < CHANNEL_SIZE; i++)
@@ -224,6 +235,7 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 }
 
 
+#if CHANNEL_NAMES16
 static int save_tail(uint16_t n, const uint8_t rec[32], const uint8_t tail[4])
 {
 	uint32_t a = CHANNEL_NAMES_ADDR + 8u * n, base = a & ~31u;
@@ -238,9 +250,14 @@ static int save_tail(uint16_t n, const uint8_t rec[32], const uint8_t tail[4])
 	return STORE_Put(base, group);
 }
 
+#endif
+
 int CHANNEL_Rename(uint16_t n, const char *name)
 {
-	uint8_t rec[32], tail[4] = {0}, previous[8];
+	uint8_t rec[32];
+#if CHANNEL_NAMES16
+	uint8_t tail[4] = {0}, previous[8];
+#endif
 	Channel_t ch;
 	unsigned len = 0;
 	if (n >= CHANNEL_COUNT || !name) return -1;
@@ -251,11 +268,16 @@ int CHANNEL_Rename(uint16_t n, const char *name)
 	while (len && name[len - 1] == ' ') len--;
 	EXTFLASH_Read(32u * n, rec, 32);
 	if (!CHANNEL_Decode(rec, &ch)) return -1;
+
+#if CHANNEL_NAMES16
 	bool had_tail = name_tail(n, rec, previous);
+#endif
 	for (unsigned i = 0; i < 12; i++) rec[20 + i] = i < len ? (uint8_t)name[i] : 0;
+#if CHANNEL_NAMES16
 	for (unsigned i = 12; i < len; i++) tail[i - 12] = (uint8_t)name[i];
 	/* The stock prefix remains usable if interrupted. A mismatched suffix never gets displayed. */
 	if ((len > 12 || had_tail) && save_tail(n, rec, tail)) return -1;
+#endif
 	return STORE_Put(32u * n, rec);
 }
 
@@ -267,6 +289,7 @@ int CHANNEL_Save(uint16_t n, const Channel_t *ch)
 		return -1;
 	EXTFLASH_Read((uint32_t)n * CHANNEL_SIZE, old, sizeof old);
 	CHANNEL_Encode(rec, ch, old);
+#if CHANNEL_NAMES16
 	uint8_t tail[8];
 	Channel_t previous;
 	if (CHANNEL_Decode(old, &previous) && name_tail(n, old, tail)) {
@@ -281,19 +304,30 @@ int CHANNEL_Save(uint16_t n, const Channel_t *ch)
 			if (name_crc(old, tail) != name_crc(rec, tail) && save_tail(n, rec, tail)) return -1;
 		}
 	}
+
+#endif
 	return STORE_Put((uint32_t)n * CHANNEL_SIZE, rec);
 }
 
 int CHANNEL_Delete(uint16_t n)
 {
-	uint8_t rec[CHANNEL_SIZE], tail[4] = {0}, previous[8];
+	uint8_t rec[CHANNEL_SIZE];
+#if CHANNEL_NAMES16
+	uint8_t tail[4] = {0}, previous[8];
+#endif
 
 	if (n >= CHANNEL_COUNT) return -1;
 	EXTFLASH_Read(32u * n, rec, 32);
+
+#if CHANNEL_NAMES16
 	bool had_tail = name_tail(n, rec, previous);
+#endif
 	for (unsigned i = 0; i < CHANNEL_SIZE; i++)
 		rec[i] = 0xFF;                                       /* empty, as stock and CHIRP leave it */
+#if CHANNEL_NAMES16
 	if (had_tail && save_tail(n, rec, tail)) return -1;
+
+#endif
 	return STORE_Put((uint32_t)n * CHANNEL_SIZE, rec);
 }
 #endif

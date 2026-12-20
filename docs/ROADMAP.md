@@ -13,8 +13,11 @@ person tried it on one; everything else is tested on the PC or in the emulator o
 
 | Area | On a radio | PC / emulator only |
 | --- | --- | --- |
+| Nearby repeaters | Standalone app; hardware acceptance pending | Phone GPS, Scan / List / Settings, clean upstream and UI+; [implementation](NEARBY-STANDALONE.md) |
 | UI+ optional font | | Original 9×12 font; one-line 12-character names; [usage and checks](FONT-9X12.md) |
 | UI+ long names | | 16 characters with a compatible stock prefix and one-pass selected-name scrolling; host-tested, hardware pending ([details](CHANNEL-NAMES.md)) |
+| Nearby Repeaters | **planned** | RS-NearRepeater companion; radio Scan / List / Settings for nearest 50, single-channel core scanning, weekly database refresh and manual override; base/UI+ compatibility and 16-character option in the [MVP plan](NEARBY-REPEATERS-PLAN.md). No app implemented. |
+| UI+ scan view | | Selected display content, real zone/list progress, 100 ms silent-scan redraw limit; [checks and hardware follow-up](SCAN-SPEED.md#ui-scan-progress-view) |
 | UI+ display choices | | Fourth mode NAME + FREQ, independent A/B selections, compact supporting text; [behavior and checks](DISPLAY-MODES.md) |
 
 | FM scan candidate timing | | Silent FM candidates can leave after 120 ms; observed carriers retain the full check. See [scan-candidate rationale](SCAN-CANDIDATES.md). |

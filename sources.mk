@@ -20,7 +20,10 @@ FW_SRC := src/main.c src/board.c src/variant/nrf.c src/app/app.c src/app/apptx.c
 FW_ASM := src/start.S src/update/handover.S
 
 ifeq ($(ENABLE_UI_PLUS_FONT),1)
-FW_SRC += src/ui/font9x12.c src/ui/font6x6.c
+FW_SRC += src/ui/font6x6.c
+endif
+ifneq ($(filter 1,$(ENABLE_UI_PLUS_FONT) $(ENABLE_CHANNEL_NAMES16)),)
+FW_SRC += src/ui/font9x12.c
 endif
 
 ifeq ($(ENABLE_KEYTEST),0)

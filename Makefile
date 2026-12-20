@@ -302,6 +302,9 @@ check:
 	$(PYTHON) tests/ui_preview.py --font9x12
 	$(PYTHON) tests/flasher_guard.py
 	$(PYTHON) tests/extflash_fence_host.py
+	$(PYTHON) tests/extflash_map_host.py
+	$(PYTHON) tests/channel_names_host.py
+	$(PYTHON) tests/channel_names_program_host.py
 	$(PYTHON) tests/zones_host.py
 	$(PYTHON) tests/theme_host.py
 	$(PYTHON) tests/userfont_host.py

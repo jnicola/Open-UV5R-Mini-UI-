@@ -12,6 +12,21 @@ reception/control behavior still require measurement.
 
 Addresses are from `tools/disasm.py` output for stock firmware `stock-nrf-v0.27-hw1.7.ufw`.
 
+## Nearby companion integration (2026-12-13)
+
+The Nearby prototype uses the existing Nordic UART service and native scan scheduler. Its 36-byte
+wire records occupy existing scratch RAM; permanent RAM increases by 264 bytes in the UI+ build.
+Channel records and external-flash allocations stay unchanged. This is new application work,
+not recovered stock behavior. [Implementation and validation](NEARBY-IMPLEMENTATION.md).
+
+## UI+ scan candidate timing (2026-12-13)
+
+The scan investigation and implementation are documented in [SCAN-SPEED.md](SCAN-SPEED.md). An FM level hit
+now starts with 120 ms; any hardware squelch opening restores the full 300 ms without restarting its timer.
+The existing tone allowance remains. The dwell field stores that decision, adding no state or flash writes.
+This is an independent scheduler change, not recovered Icom code. RF validation is pending; the prior
+60 ms acquisition failure is a reason to test weak signals before claiming an improvement on hardware.
+
 ## RF chip: Beken BK4819 (same family as the UV-K5)
 
 Evidence:
@@ -954,6 +969,14 @@ Two reads identical. The contents are **not encrypted**.
 | `0x0C4000`–`0x0D0000` | RGB565 picture data |
 | `0x100000`–`0x200000` | blank |
 
+UI+ reserves external flash `[0x0BE000, 0x0C0000)` (end exclusive) for 16-character channel-name suffixes:
+999 records of four ASCII bytes plus CRC32, occupying two 4 KB sectors. Stock channel records and `Channel_t`
+stay unchanged. This is a fork allocation in space observed blank in the earlier dump, not an upstream-wide
+reservation or proof about every radio variant. Review it against upstream's current flash definitions and
+new write paths on every merge. The current boot picture starts at `0x0C0000`; the historical dump table above
+is not the authoritative current allocation map. See [CHANNEL-NAMES.md](CHANNEL-NAMES.md#maintenance-contract)
+for the compatibility contract, virtual programming addresses, legacy-tool limitations and merge checklist.
+
 The theme record at `0xB000` (`SYS_FEATURE_THEME`, `ui/theme.c`) was outside the write fence until 2026-12-11. It is
 `'T' 'H' 'M' '1'`, then version 3, the count 10, ten RGB565 colors low byte first (the `THEME_*` order of
 `ui/theme.h`), the channel name's font slot at `+26` (0 built in, 1 or 2 a font of `ui/userfont.h`), the SYSTEM font's
@@ -1126,3 +1149,12 @@ Descriptions and warnings accept inline `[label](https://example.com/)` links. T
 The software distinguishes RSSI hits, hardware carrier and open audio. The 120 ms FM candidate
 window is promoted to the existing 300 ms window on any carrier observation, retaining the existing
 tone allowance. No new RF register setting or hardware timing fact is inferred. See `SCAN-CANDIDATES.md`.
+
+
+## UI+ scan display bookkeeping
+
+`app.c` caches filled zone members in a 125-byte ordinary-RAM bitmap beside the existing SCAN ADD map.
+It uses the initial channel enumeration and removes per-hop zone-membership flash reads. No RF register,
+probe dwell, channel/app ABI, external-flash allocation or calibration change is involved. Counter updates
+read RAM at the display cadence; the current channel still loads normally. See `SCAN-SPEED.md` for the
+selection and invalidation rules. Host rendering/selection tests do not establish hardware throughput.

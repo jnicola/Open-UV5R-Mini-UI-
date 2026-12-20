@@ -23,22 +23,7 @@ void     EXTFLASH_Init(void);
 uint32_t EXTFLASH_ReadId(void);
 void     EXTFLASH_Read(uint32_t addr, uint8_t *buf, uint32_t len);
 
-#define EXTFLASH_WRITE_LO 0x0000u      /* only these areas may be erased or programmed */
-#define EXTFLASH_WRITE_HI 0xB000u
-#define EXTFLASH_THEME_LO 0xB000u      /* the screen's colors (ui/theme.c), one sector */
-#define EXTFLASH_THEME_HI 0xC000u
-#define EXTFLASH_ZONES_LO 0xC000u      /* and the zone table's sector (store/zones.h), written by programming only */
-#define EXTFLASH_ZONES_HI 0xD000u
-#define EXTFLASH_NAMES_LO 0x0BE000u   /* UI+ channel name suffixes; store/channels.h */
-#define EXTFLASH_NAMES_HI 0x0C0000u
-#define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture */
-#define EXTFLASH_PIC_HI   0x0C8000u
-#define EXTFLASH_FONT_LO  0x0C8000u    /* two font slots of 2048 bytes (ui/userfont.h), one sector */
-#define EXTFLASH_FONT_HI  0x0C9000u
-#define EXTFLASH_STAGE_LO 0x0C9000u    /* a system patch on its way (module/map.h MAP_XSTAGE_MARK) */
-#define EXTFLASH_STAGE_HI 0x100000u
-#define EXTFLASH_APPS_LO  0x100000u    /* apps: what is blank between the picture and here is kept for new features */
-#define EXTFLASH_APPS_HI  0x200000u
+#include "driver/extflash_map.h"
 
 /* 0 = done; -1 = refused (outside the fence, wrong chip) or failed (busy too long, read-back differs).
  * Program may cross 256-byte pages; it is split as stock does (sub_01E40526). Erase is one 4 KB sector. */

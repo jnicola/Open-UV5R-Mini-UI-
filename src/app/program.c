@@ -285,14 +285,20 @@ static bool in_place(uint32_t a, uint32_t n)
 {
 	return (a + n <= CH_END) || (a >= DTMF_ADDR && a + n <= DTMF_END)
 	       || (a >= EXTFLASH_ZONES_LO && a + n <= EXTFLASH_ZONES_HI)
-	       || (a >= CHANNEL_NAMES_ADDR && a < CHANNEL_NAMES_END && n <= CHANNEL_NAMES_END - a);
+
+#if CHANNEL_NAMES16
+	       || (a >= CHANNEL_NAMES_ADDR && a < CHANNEL_NAMES_END && n <= CHANNEL_NAMES_END - a)
+#endif
+	       ;
 }
 
 /* ------------------------------------------------------------------------------------------- blocks */
 static void read_block(uint32_t a, uint8_t *d, uint32_t n)
 {
+#if CHANNEL_NAMES16
 	if (a >= NAMES_VIRT && a < 0xF000u && n <= 0xF000u - a)
 		a = CHANNEL_NAMES_ADDR + a - NAMES_VIRT;
+#endif
 	uint32_t i;
 
 	if (in_place(a, n)) {
@@ -318,8 +324,10 @@ static void read_block(uint32_t a, uint8_t *d, uint32_t n)
 	} else if (a == SET_ADDR && n <= sizeof gStock.raw) {
 		for (i = 0; i < n; i++)
 			d[i] = gStock.raw[i];
+#if CHANNEL_NAMES16
 	} else if (a == NAMES_CAP && n == 4u) {
 		d[0] = 'U'; d[1] = 'I'; d[2] = 'N'; d[3] = '1';
+#endif
 	} else if (a == LOCK_ADDR && n == 4u) {          /* so the web page can say what would not transmit */
 		d[0] = 'T';
 		d[1] = (uint8_t)TXLOCK_Mode();
@@ -330,8 +338,10 @@ static void read_block(uint32_t a, uint8_t *d, uint32_t n)
 
 static bool write_block(uint32_t a, const uint8_t *d, uint32_t n)
 {
+#if CHANNEL_NAMES16
 	if (a >= NAMES_VIRT && a < 0xF000u && n <= 0xF000u - a)
 		a = CHANNEL_NAMES_ADDR + a - NAMES_VIRT;
+#endif
 #if !SETTINGS_ENABLE_SAVE
 	(void)a; (void)d; (void)n;
 	return false;                         /* built without saving (features.mk): CHIRP's upload stops at once */

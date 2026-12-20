@@ -10,6 +10,26 @@ UI+ previews byte for byte. `make check` still stops at the existing macOS `.ram
 The keypad emulator test could not run here: the ISA checkout and ELF artifacts are missing. Upstream's checked
 hardware result below belongs to Sean's NRF; keypad behavior on Jesse's radio still needs a physical check.
 
+## Nearby Repeaters planning review (2026-12-13)
+
+Documentation only: [MVP plan](docs/NEARBY-REPEATERS-PLAN.md). Reviewed current upstream firmware
+`91d9bc20`, apps `feb35944`, local UI+ interfaces and Repeater Scores data/search sources. Android owns
+GPS/database/search. RS-NearRepeater is planned to support the radio Scan / List / Settings flow, nearest 50 by
+default. Target 256 bytes of background state plus bounded existing foreground scratch for a temporary scan
+set. These are estimates, not measurements. No Nearby option, scan adapter or companion is implemented.
+
+- [ ] Prove background BLE ownership after EXIT/Tune, locked-screen operation and reconnect on the target phone.
+- [ ] Prove complete repeater tuning and capability fallback on both base firmware and UI+.
+- [ ] Validate radio-side region/count/score settings, UI+ 16-character display and paged List/details.
+- [ ] Match core scan behavior in single-channel style; verify temporary-set loading, cleanup and disconnects.
+- [ ] Validate first-run download, weekly success tracking, failed-refresh retries and manual Refresh repeater list.
+- [ ] Validate static encrypted artifacts, publisher signatures, nonce uniqueness, unchanged-data reuse,
+      encrypted private cache and backup exclusions; measure bandwidth. Anonymous ciphertext downloads are
+      expected; no app-only authorization is claimed. No delivery/storage protections are implemented yet.
+- [ ] Measure linked app/core RAM, stack and program-size deltas; run compatibility and hardware cases in the plan.
+
+No new firmware build or hardware test was performed for this documentation change.
+
 ## UI+ cable flash and startup (2026-12-10)
 
 Flashed commit `3ad376b` as `3ad376b-ui-plus` on Jesse's NRF (original V0.27 / hardware V1.7).
@@ -820,6 +840,40 @@ only through the cable monitor and screenshots on one NRF radio (2026-12-11), no
 
 ## UI+ upstream integration (b45b2a1)
 
+### UI+ FM scan candidate timing (2026-12-13, RF comparison pending)
+
+- [x] Production scan scheduler/timer host tests, fast scan on/off, with address/undefined sanitizers:
+      120 ms no-carrier rejection, carrier-at-deadline promotion to 300 ms, fading and late audio,
+      full 400 ms tone extension, other modulation modes, resume modes, skip/restart and overlay guards.
+- [x] Existing temporary-skip tests with sanitizers. Radio host TX-off/NRF/NRFB variants pass using a
+      local macOS test adapter that changes only section annotations in generated copies.
+- [x] Matched SDK target links: NRF 222,740 B (no change), NRFB debug 223,364 B (+16 B).
+      BSS/RAM2 unchanged; no new static state. Full default feature set retained.
+- [x] NRF fonts-off and fast-scan-off target links; web/GNU make comparison (four switch sets) passes.
+- [x] Green NRF package built as `ui-plus-scan-0e8ff7f4`: `build/ui-plus-scan-after-nrf.ufw`.
+      CRCs, embedded app equality, reference loader, write windows and stock-byte preservation pass.
+      Exact source, sizes, RAM sections and hashes: `build/ui-plus-scan-after-manifest.json`.
+- [x] At the user's request, built and flashed the NRF debug variant `ui-plus-scan-0e8ff7f4-dbg` on
+      the green radio (2026-12-13 Pacific). Debug system 222,948 B, +16 B against matched debug baseline;
+      all allocated RAM sections unchanged. Firmware identity, normal MAIN screen and UI+ GREEN name
+      read back. Enhanced Spectrum v0.6 remains installed, CRC `72BC5ACB`; app operation not retested.
+      Evidence: `build/ui-plus-scan-debug-manifest.json`, `build/ui-plus-scan-debug-hardware-flash.json`,
+      `build/ui-plus-scan-debug-runtime-verification.json`. One loader packet retry recovered normally.
+- Full unmodified `make check` stops at the pre-existing macOS ELF-section error in appdata_host.
+- Initial user report after the debug flash: seems faster, approximately 7 s for roughly 100 channels
+  (about 14 channels/s including checks). This is an informal observation, not the controlled antenna/
+  baseline or weak-signal validation below. Visible pauses remain conspicuous to the user.
+- [ ] Green NRF: same list/location, stock and larger antennas, compare baseline and candidate full-pass
+      times while separating silent checks from actual reception.
+- [ ] Weak/fading FM: signal begins before, during and after tuning; confirm detection and intelligible
+      opening audio. Compare first pass and subsequent passes; test VHF, UHF and mixed lists.
+- [ ] CTCSS and DCS: correct, absent and wrong tones; low-frequency CTCSS and fading; carrier appearing
+      near 120 ms must retain the full check. Confirm silent noise improves without losing wanted calls.
+- [ ] Zones and VFO, both scan directions, TIME/CARRIER/SEARCH and temporary skips behave normally.
+- [ ] AM/USB/broadcast and squelch-zero paths retain baseline behavior; repeat on NRFB separately.
+
+### Prior upstream integration results
+
 - Upstream temporary scan skip and its application tests are retained without UI+ changes.
 - Secondary-channel gray now follows upstream's configurable `COLOR_DIM`, default RGB(148,153,163).
 - UI+ retains 16-character channel names, one-pass scrolling, compact badges and the fourth display mode.
@@ -954,3 +1008,339 @@ An app's connectable advert can use a static random address (`addr` = 1) or the 
 - [-] A BT_Raw app (APRS KISS 1.91) with `addr` = 2 is found by a Garmin MARQ Aviator Gen 2 (Connect IQ 6.0.4), which connects and runs KISS over BLE (NRF, SA0RUN, per the pull request; not tried by the maintainer)
 - [ ] `addr` = 1 (static random): the same app is found by a phone (nRF Connect) and by the watch, and its address differs from the serial link's
 - [ ] `addr` = 0 (default): as before, BITCHAT beside the remote still connects, and the advert is still not found by the Garmin watch
+
+
+## UI+ scan progress view (2026-12-13 Pacific)
+
+- [x] Production rendering honors NAME / CH # / FREQ / NAME + FREQ, full 16-character compact names,
+      complete zone labels, real eligible-list ordinal/bar, both A/B positions and single/dual layouts.
+- [x] Both font preview suites pass bounds, 999/999 digit rendering and full/incremental pixel comparisons
+      for RX, hold, stop, TX, entry, changing sides/layouts and long/short names. Unchanged frames draw no pixels.
+- [x] Actual app selection/counter/cadence functions pass ASan/UBSan checks for sparse/dense/999-channel
+      lists, both directions, zone fallback, skip expiry/undo, no eligible channels, VFO and clock wrap.
+      Counter/selection bookkeeping makes no zone/record reads during hops; normal channel_set still loads
+      the selected channel. Explicit zone/side/memory changes and programming completion invalidate maps.
+- [x] Candidate timing, temporary-skip timers/button integration, saved display choices, name storage and
+      programming, ABI, and flasher-guard focused checks pass. Radio host TX-off/NRF/NRFB cases pass with
+      ASan/UBSan through the existing local Mach-O section-name adapter. Web/GNU make comparison: four
+      switch sets, zero differences. Full unmodified make check still stops at appdata.c's embedded
+      ELF-section attribute on macOS; it does not establish a full-suite pass.
+- [x] All default features and SDK libraries retained: NRF standard 224,180 / 311,296 B (87,116 free),
+      NRF debug 224,452 B (86,844 free), NRFB debug 224,868 B (86,428 free). NRF fonts-off and fast-scan-off
+      variants also link. Standard NRF is +1,440 B versus the previous scan build. Allocated BSS grows
+      136 B to 55,384, leaving 1,216 B in main RAM; RAM2 stays 35,020 B with 36 B free. Other RAM sections
+      unchanged. These are linked static-region margins, not measured stack/high-water headroom.
+- [x] Prepared green-NRF package `build/ui-plus-scan-ui-nrf-debug.ufw`, identity
+      `ui-plus-scanui-91413224-dbg`. UFW CRCs, embedded app equality, pinned loader, stock-byte preservation,
+      write extent and NRF flasher preflight pass. Exact source hash, artifact hashes and RAM section sizes
+      are in `build/ui-plus-scan-ui-manifest.json`.
+- [x] Flashed the green NRF at the user's request on 2026-12-13 Pacific. Transfer completed in about
+      407 seconds at 57,600 baud for the loader; one repeated loader request recovered. Read-only runtime
+      queries matched `ui-plus-scanui-91413224-dbg`, MAIN, NRF kind 01 and radio name UI+ GREEN.
+      Enhanced Spectrum v0.6 remains installed with CRC `72BC5ACB`; operation not retested.
+      Evidence: `build/ui-plus-scan-ui-hardware-flash.json` and
+      `build/ui-plus-scan-ui-runtime-verification.json`. This verifies installation/startup, not scan
+      usability, RF sensitivity or timing.
+- [ ] On green NRF, confirm readable motion and immediate RX/hold/stop transitions; compare the same
+      approximately 100-channel list/pass time against the user's roughly seven-second prior observation.
+- [ ] Test A/B, single display, all four display choices, scan direction/wrap, zone fallback and skip expiry
+      on hardware. Check weak/fading and correct/wrong-tone reception separately. NRFB hardware untested.
+
+
+## Upstream scan-contribution sizing
+
+Matched clean-base builds against upstream `b45b2a1`, using its fonts/names/display modes and default
+features: NRF +32 B timing only, +1,376 B display only, +1,232 B combined; NRFB debug +32 / +1,184 /
++1,200 B respectively. Display or combined changes add 136 B ordinary BSS; timing alone adds no static
+RAM. All eight SDK builds link. Identical build identifiers eliminate identifier-length differences.
+This is a build-only sizing port in ignored scratch files, with no radio writes, PR or hardware claim.
+Full table and exclusions: `docs/SCAN-SPEED.md`; evidence: `build/scan-upstream-sizing/measurements.json`.
+
+## Nearby repeater prototype (2026-12-13)
+
+Host and emulator validation is recorded in docs/NEARBY-IMPLEMENTATION.md and docs/NEARBY-PROTOCOL.md.
+Channel_t remains 36 bytes and stock records 32 bytes; no new external-flash allocation.
+
+- [ ] Physical Android BLE pairing, reconnect and locked-screen operation.
+- [ ] Nearest List details, explicit tune, base 12/UI+ 16-character names and phone-acknowledged settings.
+- [ ] Native TIME/CARRIER/SEARCH scans, single view, skip/undo, PTT-A/PTT-B and cancellation restoration.
+- [ ] RX/TX split and independent CTCSS/DCS, unchanged saved memories/suffixes, TX-limit enforcement.
+- [ ] Weekly/no-change refresh, offline operation, and battery use on the actual phone.
+
+## Nearby hardware deployment (2026-12-14)
+
+At the user's explicit request, installed `rs-nearby-01` on Jesse's NRF/V0.27 test radio through
+`/dev/cu.usbserial-210`, using the checked updater, 19,200-baud paced app stage and 57,600-baud
+loader stage. The updater reported success; runtime read-back confirmed the build and 78% battery.
+After the user pressed physical MENU, installed NEAR REPEAT in unused shelf ID 31 (3,088 bytes,
+CRC `1F50B5C8`). Read-back confirmed the shelf entry and `APP NEAR_REPEAT` in receive mode.
+Existing ENH SPECTRUM remained listed in ID 30. No RF transmit or physical phone BLE tests performed.
+Evidence: `build/rs-nearby-hardware-flash.json`, `build/rs-nearby-runtime-verification.json`, and
+the byte trace referenced in the flash report.
+
+## Nearby pairing timer correction (2026-12-14)
+
+Pixel 9 Pro XL logs reported SMP_PAIR_NOT_SUPPORT before passkey entry. Nearby enabled pairing
+for three minutes, but the global Bluetooth tick immediately disabled it using its unrelated
+expired timer. The global timeout now defers to Nearby's timer while Nearby owns the session;
+its shared passkey display remains active. The regression harness executes both real timer
+handlers, including expiry, renewal, passkey display, and the normal Bluetooth timer.
+UI+ full host checks and both variants' builds passed; base pairing regression and NRF/NRFB
+builds passed. RAM unchanged (.bss 55,640 bytes and RAM2 35,020 on UI+).
+- [ ] Apply rs-nearby-02 and verify Pixel passkey entry, pairing and reconnect on hardware.
+
+## Nearby pairing fix installed (2026-12-14)
+
+Applied the 4,629-byte rs-nearby-01 to rs-nearby-02 system patch over the direct USB-C adapter
+after the user pressed physical MENU. Updater completed successfully; runtime read-back
+confirmed `rs-nearby-02`, system sum `BCF75B7C`, MAIN in receive mode, and both existing shelf
+apps (NEAR REPEAT ID 31 and ENH SPECTRUM ID 30). Evidence:
+`build/rs-nearby-02-runtime-verification.json`. Physical phone pairing verification is pending.
+
+User confirmed the phone now requests a pairing code and accepts the code shown on the radio
+with rs-nearby-02 (2026-12-14). First physical Pixel pairing passed. Nearby list transfer,
+reconnect and screen-off behavior are still awaiting verification.
+
+## First physical end-to-end Nearby result (2026-12-14)
+
+User confirmed that after pairing, the radio loads a repeater list from the Pixel companion.
+This verifies initial physical BLE pairing and phone-to-radio list transfer on the NRF radio
+with rs-nearby-02. Scan/RF behavior, reconnect, screen-off operation and extended battery use
+remain unchecked. User requests improved radio presentation; prepare screen previews first.
+
+## Nearby app 0.2 presentation preview (2026-12-14)
+
+Actual-code screen previews and both base/UI+ app builds passed; binary 3,368 bytes, app state
+20 bytes (unchanged). No firmware protocol/storage changes. Not deployed.
+- [ ] Check 16-character list readability, selected-row contrast, details and settings on the LCD.
+
+## ICOM Sub Name metadata (2026-12-14)
+
+User requested the ID-5100/5200 separate Name and full Sub Name format, e.g. OR/4SBWN, not
+ID-52 name decorations. The feed calls the existing shared exporter formatter.
+- [ ] Install firmware rs-nearby-03, app 0.3 and Android 0.2; refresh the phone feed.
+- [ ] Compare real badges with the matching ICOM CSV and verify 0 opens activity details.
+- [ ] Verify old Android peers and repeated metadata batches on physical hardware.
+
+Local badge/control validation: full UI+ and base host suites passed, including real control
+handler/native scan-state tests and 5/10/15-minute skip expiry. All four NRF/NRFB builds linked
+with default features. UI+ permanent .bss is 55,632 bytes (8 fewer than rs-nearby-02);
+.data 744 and RAM2 35,020 are unchanged. List/detail/activity previews passed drawing bounds.
+- [ ] Verify MENU scan stop/resume, 0 held-signal skip, 1 clear and system SKIP TIME on hardware.
+
+UI+ NRF hardware installation completed after physical MENU confirmation. Runtime read-back
+reports rs-nearby-03, system sum 887EA0B3; NEAR REPEAT app ID 31, 4,368 bytes, CRC 90FC9B37.
+ENH SPECTRUM remains installed. This verifies installation and boot, not RF or visual acceptance.
+The same source remains available on the base compatibility branch; base was not flashed.
+Final compiled-firmware emulator also verified MENU stop/resume, clear skips, and EXIT restore.
+
+User confirmed the physical NRF list displays the badges beneath names, distances and selected/total
+position after Android 0.2 refreshed. Selected-detail appearance, RF scan/tones/PTT and timed-skip
+behavior on hardware remain unchecked; corresponding local/emulator checks passed.
+
+## Nearby app 0.4 / 40-entry default (2026-12-14)
+
+Per-row VHF/UHF labels replace the list frequency. Full names and badges remain, with distance
+and selected/total plus page/total. Phone/radio default is 40; existing count preferences remain
+configurable. RX/TX frequencies remain on Details. Hardware installation/visual check pending.
+
+App 0.4 local validation passed: both complete host suites, four variant builds, 12/16-name
+list previews with VHF/UHF and page counters, and Android JVM/lint/build. App 4,456 bytes;
+static state unchanged. Pixel Android 0.3-test installed, saved count verified as 40.
+
+Installed on UI+ NRF after physical MENU confirmation. Runtime read-back verifies rs-nearby-04
+(system sum F6957940), NEAR REPEAT ID 31 / app 0.4 / 4,456 bytes / CRC D1A77563, and the
+existing spectrum app retained. Radio booted to normal channel display. On-device visual
+confirmation of the VHF/UHF rows remains for the user; actual-code previews passed.
+
+## Nearby app 0.5 name (2026-12-14)
+
+NEAR RPTRS replaces NEAR REPEAT in Apps and the app page heading. Base/UI+ app builds and
+actual-code previews passed, including 16-character names, final-page counters and maximum
+score details. Binary 4,376 bytes; app static RAM remains 20 bytes. Hardware installation pending.
+
+UI+ NRF installation verified: app ID 31 now reports NEAR RPTRS, version 0.5, 4,376 bytes,
+CRC 92837E3C. Firmware stays rs-nearby-04/F6957940; spectrum app remains; no duplicate old app.
+The same app source builds for base; base firmware was not flashed.
+
+## Nearby app 0.6 navigation and hints (2026-12-14)
+
+Actual-code screen previews show the list divider, white key hints and Select with MENU.
+Host control tests and the compiled firmware emulator verify native scan stop/resume, EXIT
+to the cached list, explicit second-repeater tuning, selection retained on return, no new
+phone query, and leaving List then the app with two more EXIT presses. All 50 upstream apps
+opened/drew/exited after the lifecycle change. Both variant builds and base/UI+ full suites
+passed; final color-only adjustment is checked again before installation. Static .data 744,
+.bss 55,632 and RAM2 35,020 remain unchanged on UI+. App size 4,436 bytes, static state 20 bytes.
+- [ ] Confirm the divider/white hints and EXIT-to-list behavior on the user's radio.
+
+Final packaged host suites and navigation emulator passed after the skip-hint color adjustment;
+all four firmware builds linked and the NRF UFW checks passed. No channel, wire or app ABI change.
+
+UI+ NRF hardware installation read-back verified rs-nearby-05, sum 4F737B6D, and NEAR RPTRS
+app 0.6 at ID 31, 4,436 bytes, CRC 5C8DD6B5. Spectrum app retained. Physical button/display
+acceptance remains pending; compiled-firmware navigation tests passed.
+
+### Nearby units/sorting — 2026-12-14
+
+App 0.7 / rs-nearby-06 adds MI/KM with phone persistence; Android 0.4-test sorts the nearest
+configured set by distance or descending score. Both full host suites passed, NRF and NRFB
+debug linked with SDK features on. Nearby emulator verified negotiated miles plus native
+scan/return behavior; all 50 existing apps opened/drew/exited. Bounds-checked settings/list/
+details previews inspected. Total UI+ RAM unchanged (.data 744/.bss 55632/.ram2 35020), app
+static 20 bytes, image 4636 (+200). Android unit tests (12), lint, APK build passed. No radio
+channel/wire-record/global API/flash-allocation changes. UI+ NRF firmware/app installed and read-back verified (5FEFE18B / B304ACB8), retaining
+ID 31 and spectrum app. Pixel update and physical units/sorting acceptance pending;
+base behavior is host/build tested, not separately flashed.
+
+### Nearby single-channel PTT takeover — 2026-12-14
+
+User found opposite-side PTT could transmit the former channel while Nearby was active.
+The single display already existed, but normal per-side voice routing still ran underneath.
+Now ptt_target stops scan/probing and selects the active Nearby context for either contact;
+normal routing is unchanged outside Nearby. A/B/VFO/digits no longer silently restore the
+old context; EXIT is explicit and blocked during TX. UP/DOWN operates on the cached list.
+App0.8 claims both PTTs in browsing menus and uses USER_APP_RX to suppress incoming-side
+interruptions; normal input teardown retains the release-before-keying guard.
+
+Both full host suites passed, both variant/debug builds linked with SDK features enabled.
+New host PTT cases cover each active side/contact in running/held/stopped scans; actual-image
+emulation passed PTT-A/B/both from A and B, menu no-TX, single display, side guards and
+restoration. No physical TX performed. RAM unchanged; app4704/static20; UI+ text +80 bytes.
+Artifacts nearby-test-kit/ptt-takeover. Installed on UI+ NRF after physical MENU approval; read-back verified rs-nearby-07 / 9EB9A160 and app0.8 / BA65C339, retained ID31 and ENH SPECTRUM. Normal channel screen reported after reboot. Physical RF/PTT acceptance remains pending; no on-air transmission performed.
+
+
+### 2026-12-14 — Nearby standalone migration
+
+Removed Nearby-specific firmware state/hooks/API table from UI+ while preserving
+other local edits. Full Docker `make check` passed; NRF and NRFB-debug builds linked.
+Standalone app compiled against clean upstream 91d9bc20 (API 1.212) and UI+.
+Actual clean-image emulator passed pairing window/CODE-screen, both PTTs, side A/B,
+scan controls, badges/units, original-VFO restoration and cached list return.
+Sanitizers passed bounded protocol/cache, settings, skip timers and lease cleanup.
+See docs/NEARBY-STANDALONE.md and ../nearby-test-kit/standalone/ for migration evidence.
+
+### 2026-12-14 — Near Rptrs 1.2 conditional list requests
+
+The Android 0.5.0 companion and standalone app compare CRC32 values for the last
+complete list. Base and UI+ builds match (11,924 bytes, 20 shared static bytes,
+4,836 borrowed bytes). Both emulators started a second scan with no record transfer.
+Host sanitizer tests passed stale query/hash, duplicate reply, interrupted replacement,
+offline selection, legacy format and empty result cases. Android emulator: no records
+at 0/200/389 m; updated 40 records at 411 m. Hardware movement test pending.
+Artifacts: ../nearby-test-kit/standalone-cache/. No system or channel changes.
+
+### 2026-12-14 — Near Rptrs 1.3 offline
+
+Base/UI+ identical app (12,920 bytes); scratch still 4,836 bytes. Both firmware
+emulators booted again from the saved shelf image and displayed stored badges,
+distances and an offline label, then scanned without any companion query.
+Sanitizer tests passed seven live/five stored rows, corrupt or missing store,
+partial-transfer disconnect recovery, duplicate COMMIT and unchanged replies.
+Only the app store API writes its 224-byte record. Physical offline test pending.
+
+## UI+ upstream 1.0.26 integration (2026-12-17)
+
+Existing checkout `firmware`, branch `UI-plus-main`; upstream `e89fffe5655324891b490857e6ac3a6d126813ff`
+is merged at `c987feb`. Local UI+ scan rendering and other in-progress work remain uncommitted.
+The pre-merge tracked patch and untracked archive are in `build/catchup-1.0.26/`, with a retained
+stash named `UI+ local work before upstream 1.0.26 integration`.
+
+- [x] Manual allocation review against upstream: its external-flash fence/map, shelf and app-data code
+      do not allocate or write UI+'s `[0x0BE000, 0x0C0000)` suffix range. New HOME state uses `0xA940`;
+      battery state uses the existing settings store. App storage remains in its existing shelf sectors
+      above `0x100000`; the new capacity does not allocate another region. The automatic overlap guard
+      remains TODO.
+- [x] Stock channels remain 32 bytes; `Channel_t` remains 36 bytes with a 12-character app-facing name.
+      Full-name buffers, 16-character editor/remote limits, A/B copies, `UIN1`, virtual suffix mapping,
+      CSV/backups and font-on/font-off scrolling are preserved. New menu feature uses the existing
+      setting implementation and its 32-byte value buffer.
+- [x] Linux `make check` passes. Reported skips: 32-bit host ABI mutation checks (no 32-bit host compiler)
+      and upstream's MORSE 1.5 test mismatch. The target builds enforce the actual 32-bit ABI assertions.
+- [x] Focused name storage and programming tests pass: 13–16-character persistence, legacy edits,
+      CRC corruption, failed writes, suffix boundaries and cable/Bluetooth mapping. The UI+ programming
+      harness now uses GNU C11 like upstream's harness so Linux exposes its timing functions.
+- [x] Both preview suites pass full/incremental pixel comparisons; inspected the long-name scroll
+      endpoint and the 16-character compact scan view. Display settings and CPS checks pass.
+- [x] Nearby 1.4 builds against this merged UI+ API (13,676 bytes), and its sanitizer tests pass for all
+      list sizes 1–100, exact names/badges, restart, malformed records and failed-save retries.
+- [x] Full SDK/default-feature builds link: NRF fonts off 226,888 bytes; NRF UI+ debug 228,728 bytes;
+      NRFB UI+ debug 229,160 bytes, out of 311,296. NRF UI+ has 82,568 program bytes free.
+      UI+ main static RAM ends at `0x21B88` (1,144 bytes before `0x22000`); RAM2 ends at `0x2A8CC`
+      (36 bytes before its limit). These are linked region margins, not measured runtime stack headroom.
+- [x] Actual-image emulator passes normal boot, held-key update entry, patch boot, VFO scan/hold/direction,
+      and full 4,076-byte app saves across restart and replacement.
+- [x] NRF UFW package CRCs, embedded-image equality, pinned loader, stock-byte preservation and allowed
+      flash range pass. Build identity: `ui-plus-1.0.26-a6d975a3`. Artifact and source hashes are in
+      `build/catchup-1.0.26/manifest.json`.
+- [ ] Flash the connected green NRF and read back its build identity and 16-character CH NAME limit.
+- [ ] Verify existing full channel names, persisted new names, physical scrolling and editor round trips.
+- [ ] Install Nearby 1.4 and verify 100 saved repeaters after power-off without the phone; check audio and
+      save latency. No USB serial radio was visible during preparation; no hardware write has occurred.
+
+### Green NRF flash, 2026-12-17
+
+The user requested flashing with UPDATE displayed. The checked NRF package completed the
+full cable transfer at 23:35:18 UTC (405 seconds), including a recovered repeated loader
+request. The restarted radio answered `@pong ui-plus-1.0.26-a6d975a3`. A preflash version-2
+CPS backup contains 249 channels, including 166 names longer than 12 characters, settings,
+zones and the name-extension sectors. Subsequent cable queries stopped answering; postflash
+codeplug comparison, runtime checksum, and Nearby 1.4 installation are still pending.
+No subsequent hardware write was attempted. Evidence: `build/catchup-1.0.26/hardware-flash.json`
+and `hardware-flash.log`.
+
+
+## Optional 16-character names and uploaded NAME fonts (2026-12-17)
+
+Local branch `UI-plus-main`, build `ui-names16-a464330c`; evidence: `build/names16-optional/`.
+
+- [x] Default-off `ENABLE_CHANNEL_NAMES16`, independently exposed in the web builder. Stock records/app ABI unchanged.
+- [x] Disabled storage/protocol/fence tests: no extended-name capability, no suffix writes, existing suffix bytes retained.
+- [x] Central protected flash map: all allocations disjoint, aligned and in bounds, including calibration and stock resources.
+- [x] Actual optional NAME-font rendering, all supported dimensions, clipped edges and one-pass/reset behavior. Both standard/UI+ previews pass; long-word fallback no longer loses letters.
+- [x] Full Linux `make check`; focused interrupted suffix-programming test; CPS 67/67; both uploadable font pack round trips.
+- [x] NRF/NRFB debug builds with all default features and SDK libraries. Names off/on system deltas +1,056 B; static `.bss` +32 B; other RAM allocations unchanged. These compare toggles in the local implementation, not the entire change against upstream.
+- [x] NRF actual-image boot and held-key update-entry emulator tests; final UFW CRCs, pinned loader, kind, update window and stock-byte checks.
+- [x] Current NRF identity and apps read; all codeplug areas backed up and match the existing 249 channels/166 long names. Both optional font slots empty and backed up.
+- [x] Initial candidate flashed by cable and boot identity verified. Superseded by the final single-line revision below.
+
+No upstream comment/PR posted. Prepared draft: `../.work/channel-names-optional-review/ISSUE-73-REPLY.md`.
+Power-loss atomicity and legacy suffix revival remain documented limitations; NRFB has no hardware test here.
+
+### Single-line 9×12 refinement and NRF hardware test
+
+Final build `ui-names16-bb1f9bb7`; evidence `build/names16-nowrap/`.
+The user's requirement is one opt-in channel-name/presentation feature: enabling it always brings a 9×12
+single-line renderer with one-pass scrolling, independently of UI+. A valid 9×12 NAME slot takes precedence;
+empty, corrupt and wrong-sized slots use the bundled glyphs. No extended channel names use the legacy wrap path.
+
+- [x] Full Linux suite and preview checks, including the real uploaded font and missing/corrupt/wrong-size fallbacks.
+- [x] All four NRF combinations (names/UI+ each on/off), NRF and NRFB debug pairs, default features and SDK libraries.
+      Enabled/no-UI+ cost is now +1,840 B system and +32 B `.bss`; other allocated RAM sections unchanged.
+      NRF with UI+ system 229,272 / 311,296 B (82,024 free). No NRFB hardware test.
+- [x] Final actual-image emulator boot and NRF container guard checks.
+- [x] Core and built-in app bytes unchanged versus the cable-installed candidate. Exact 7,189-byte system patch
+      validated with the production patch copier, including 27 simulated power cuts at stride 100.
+- [x] Cable update completed; final system patch accepted after physical MENU confirmation. Runtime identity
+      `ui-names16-bb1f9bb7`, kind 01/layout 04/API 000100D4/system sum 15A687A0 verified.
+- [x] Optional NAME slot 1 contains the exact 9×12 asset (SHA-256 `5a3250321c658192a003c9e63ce672e4e21de8d6cc04a0143e3ba309a064cd3f`); slot 2 and SYSTEM font unchanged.
+- [x] All six codeplug areas match byte-for-byte after the final update: 249 channels, 166 extended names.
+- [x] Operator cold-restarted and confirmed single-line, one-pass scrolling with no wrapping. Post-restart queries confirm the final build, selected NAME slot 1, exact uploaded font bytes and unchanged installed apps. All six codeplug areas still match after the cold restart (`coldboot-verification.json`).
+
+
+## UI+ catch-up to upstream 917c2de, 2026-12-19
+
+Host/build candidate: `uiplus19-5048a248` (`build/ui-plus-current/`). Both optional
+name features enabled, all default features and SDK libraries present. Linux
+`make check`, CHIRP extended-name uploads on all three simulated links, NRF/NRFB
+links, NRF packaging, emulator boot and update entry pass. The ABI mutation host
+test retains its two existing 32-bit-only skips; target ABI assertions compile.
+NRF system 230,424 B; NRFB 230,856 B. Core images match current upstream.
+
+- [ ] Install this exact candidate on the connected NRF after a fresh backup.
+- [ ] Verify all channel/codeplug areas, installed apps and selected font after cold restart.
+- [ ] Confirm 16-character one-pass scrolling, NAME + FREQ, scan/hold and both display layouts.
+- [ ] NRFB hardware test remains outstanding.
+
+The earlier public download remains the previously hardware-tested build. This
+candidate has not been published as a replacement binary or flashed to a radio.

@@ -8,20 +8,26 @@
 #include "ui/screen_menu.h"
 #include "ui/screen_apps.h"
 #include "ui/theme.h"
+#include "ui/userfont.h"
 #include "ui/status.h"
 #include "ui/helper.h"
 #include "app/apps.h"
 #include "app/app.h"
 #include "app/keys.h"
 #include "driver/system.h"
-#if UI_PLUS_FONT
 #include "ui/font9x12.h"
+#if UI_PLUS_FONT
 #include "ui/font6x6.h"
 #endif
 
 /* no font installed: the previews draw channel names with the built-in font */
-void EXTFLASH_Read(uint32_t addr, uint8_t *b, uint32_t n) { (void)addr; memset(b, 0xFF, n); }
-unsigned THEME_FontGet(void) { return 0; }
+static unsigned font_slot;
+static uint8_t font_bytes[4096];
+void EXTFLASH_Read(uint32_t addr, uint8_t *b, uint32_t n) {
+ if(addr>=EXTFLASH_FONT_LO && addr+n<=EXTFLASH_FONT_HI) memcpy(b,font_bytes+addr-EXTFLASH_FONT_LO,n);
+ else memset(b,255,n);
+}
+unsigned THEME_FontGet(void) { return font_slot; }
 unsigned THEME_SysFontGet(void) { return 0; }
 
 bool test_pins[128];
@@ -947,7 +953,7 @@ int main(int argc, char **argv)
 	}
 #endif
 
-#if UI_PLUS_FONT
+#if UI_PLUS_FONT || CHANNEL_NAMES16
 	/* Long names: crop a reference strip made with the original whole-glyph renderer. */
 	{
 		UiMain_t n = {0}, ref;
@@ -972,7 +978,7 @@ int main(int argc, char **argv)
 				if (UI_NameOffset(16,times[k]) != offsets[k]) { printf("scroll offset at %u\n",times[k]);bad++; }
 				ref=n;UI_MainDraw(&ref,true);
 				unsigned x=rx?15:10, y=single?(combined?44:47):(combined?27:28);
-				for(unsigned row=0;row<12;row++) memcpy(fb[y+row]+x,strip[row]+offsets[k],113*sizeof(uint16_t));
+				for(unsigned row=0;row<12;row++) memcpy(fb[y+row]+x,strip[row]+(rx && offsets[k]==31 ? 33 : offsets[k]),(rx ? 111 : 113)*sizeof(uint16_t));
 				if(memcmp(keep,fb,sizeof fb)) { printf("scroll pixels at %u single=%u combined=%u rx=%u\n",times[k],single,combined,rx);bad++; }
 			}
 		}
@@ -1000,31 +1006,30 @@ int main(int argc, char **argv)
 		n.now_ms=4050;UI_MainDraw(&n,false);snprintf(path,sizeof path,"%s/main_name_scroll_end.ppm",dir);dump(path);
 	}
 #endif
-
-	/* Scan panel: both sides/layouts, all display choices, 12-character names and 999/999.
+	/* Scan panel: both sides/layouts, all display choices, 16-character names and 999/999.
 	 * Every incremental transition must exactly match a clean render, including RX/hold/stop/typing. */
 	{
 		UiMain_t n = {0};
 		static uint16_t keep[128][128];
 		side(&n.side[0], 44287500u, "LOCAL", UI_TONE_CTCSS, "107.2");
 		side(&n.side[1], 14652000u, "001 LOCAL", UI_TONE_NONE, "");
-		strcpy(n.side[1].big, "SIMPLEX");
+		strcpy(n.side[1].big, "SIMPLEX"); n.side[1].name_freq = true;
 		n.battery = 3; n.bottom_color = COLOR_DIM;
 		for (unsigned single = 0; single < 2; single++) for (unsigned active = 0; active < 2; active++) {
 			n.single = single; n.active = active; n.scan = true; n.scan_hold = false;
 			UiSide_t *a = &n.side[active];
 			strcpy(a->label, "LOCAL"); a->state = UI_STATE_IDLE;
-			for (unsigned mode = 0; mode < 3; mode++) {
+			for (unsigned mode = 0; mode < 4; mode++) {
 				strcpy(a->big, mode == 1 ? "CH-211" : mode == 2 ? "" : "KJ7IY COLTON");
-				n.scan_pos = 37; n.scan_total = 100;
+				a->name_freq = mode == 3; n.scan_pos = 37; n.scan_total = 100;
 				UI_MainDraw(&n, true);
 				if (!single && !active) {
-					const char *names[] = {"name", "number", "freq"};
+					const char *names[] = {"name", "number", "freq", "name_freq"};
 					snprintf(path, sizeof path, "%s/scan_%s.ppm", dir, names[mode]); dump(path);
 				}
 				for (unsigned change = 0; change < 13; change++) {
 					UiMain_t next = n; UiSide_t *b = &next.side[active];
-					if (change == 0) strcpy(b->big, "NORTH COUNTY");
+					if (change == 0) strcpy(b->big, "ABCDEFGHIJKLMNOP");
 					if (change == 1) strcpy(b->big, "X");
 					if (change == 2) next.scan_pos = next.scan_total = 999;
 					if (change == 3) next.scan_pos = next.scan_total = 1;
@@ -1041,16 +1046,19 @@ int main(int argc, char **argv)
 					UI_MainDraw(&next, true);
 					if (change == 2) { /* verify the rendered digits, not just incremental/full agreement */
 						unsigned cy = single ? 92 : 52 + active * 51;
+#if UI_PLUS_FONT
+						UI_PrintString6x6("999/999", 84, cy, COLOR_INFO, COLOR_BG);
+#else
 						UI_PrintString("999/999", 84, cy, COLOR_INFO, COLOR_BG, 1);
-
+#endif
 					}
 					if (memcmp(keep, fb, sizeof fb)) {printf("scan transition %u mode %u single %u active %u\n", change, mode, single, active);bad++;}
 					UI_MainDraw(&n, false); memcpy(keep, fb, sizeof fb); UI_MainDraw(&n, true);
 					if (memcmp(keep, fb, sizeof fb)) {printf("scan return %u mode %u single %u active %u\n", change, mode, single, active);bad++;}
-					if (!active && mode == 0 && change == 0) {
+					if (!active && mode == 3 && change == 0) {
 						UI_MainDraw(&next, true); snprintf(path, sizeof path, "%s/scan_%s.ppm", dir, single ? "single" : "long_name"); dump(path);
 					}
-					if (!single && !active && mode == 0 && change == 5) {
+					if (!single && !active && mode == 3 && change == 5) {
 						UI_MainDraw(&next, true); snprintf(path, sizeof path, "%s/scan_receiving.ppm", dir); dump(path);
 					}
 				}
@@ -1058,7 +1066,58 @@ int main(int argc, char **argv)
 				if (drawn) {printf("unchanged scan redrew %u pixels\n", drawn);bad++;}
 			}
 		}
-	}	if (bad) {
+	}
+	/* Actual optional NAME slot, independent of the compiled UI+ font switch. */
+	{
+		FILE *f=fopen("assets/fonts/uploadable/ui-plus-9x12.fnt","rb");
+		if(!f) return 2;
+		memset(font_bytes,255,sizeof font_bytes);
+		if(fread(font_bytes,1,2048,f)<1184) return 2;
+		fclose(f);font_slot=1;UFONT_Reload();
+		if(!UFONT_Ready() || UFONT_Width()!=9 || UFONT_Height()!=12) bad++;
+		UiMain_t n={0}; uint16_t startpx[128][128], endpx[128][128];
+		side(&n.side[0],14652000,"001",UI_TONE_NONE,"");
+		strcpy(n.side[0].big,"ABCDEFGHIJKLMNOP");n.battery=4;
+		for(unsigned single=0;single<2;single++) for(unsigned combined=0;combined<2;combined++) for(unsigned rx=0;rx<2;rx++) {
+			n.single=single;n.side[0].name_freq=combined;n.side[0].rx_only=rx;
+			n.now_ms=0;UI_MainDraw(&n,true);memcpy(startpx,fb,sizeof fb);
+			n.now_ms=4050;UI_MainDraw(&n,false);memcpy(endpx,fb,sizeof fb);
+			unsigned x=rx?15:10,y=single?(combined?44:47):(combined?27:28);
+			UI_MainDraw(&n,true);
+			UFONT_PrintWindow(n.side[0].big,x,y,rx?111:113,rx?33:31,COLOR_TEXT,COLOR_BG);
+			if(memcmp(endpx,fb,sizeof fb)) { printf("uploaded font scroll pixels single=%u combined=%u rx=%u\n",single,combined,rx);bad++; }
+			n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=8000;UI_MainDraw(&n,false);
+			if(memcmp(startpx,fb,sizeof fb)) {puts("uploaded font one-pass return");bad++;}
+			/* Reload same dimensions: reset without changing channel or forcing redraw. */
+			n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=4050;UI_MainDraw(&n,false);
+			UFONT_Reload();UI_MainDraw(&n,false);
+			if(memcmp(startpx,fb,sizeof fb)) {puts("font reload reset");bad++;}
+		}
+		n.single=false;n.side[0].name_freq=true;n.side[0].rx_only=false;
+		n.now_ms=0;UI_MainDraw(&n,true);snprintf(path,sizeof path,"%s/optional_name_font.ppm",dir);dump(path);
+		font_slot=0;UFONT_Reload();strcpy(n.side[0].big,"ABCDEFGHIJKLMN X");n.side[0].name_freq=false;
+		UI_MainDraw(&n,false);memcpy(startpx,fb,sizeof fb);UI_MainDraw(&n,true);
+		if(memcmp(startpx,fb,sizeof fb)) {puts("font removal fallback redraw");bad++;}
+#if CHANNEL_NAMES16
+		/* Even without a slot, extended names remain one 9x12 line; never wrap. */
+		UI_PrintWindow9x12("ABCDEFGHIJKLMN X",10,28,113,0,COLOR_TEXT,COLOR_BG);
+		if(memcmp(startpx,fb,sizeof fb)) {puts("fallback wrapped or changed font");bad++;}
+		/* A valid uploaded font of another size must not change this presentation either. */
+		font_bytes[4]=8;
+		unsigned crc=0;
+		for(unsigned k=0;k<30+8*2*64;k++) {
+			unsigned at=k<30?k:k+2;crc^=(unsigned)font_bytes[at]<<8;
+			for(unsigned bit=0;bit<8;bit++) crc=((crc<<1)^((crc&0x8000)?0x1021:0))&0xffff;
+		}
+		font_bytes[30]=crc&255;font_bytes[31]=crc>>8;font_slot=1;UFONT_Reload();
+		if(!UFONT_Ready() || UFONT_Width()!=8) {puts("alternate font fixture invalid");bad++;}
+		UI_MainDraw(&n,false);
+		if(memcmp(startpx,fb,sizeof fb)) {puts("non-9x12 slot changed required presentation");bad++;}
+		font_bytes[0]='X';UFONT_Reload();UI_MainDraw(&n,false);
+		if(memcmp(startpx,fb,sizeof fb)) {puts("corrupt slot changed required presentation");bad++;}
+#endif
+	}
+	if (bad) {
 		printf("FAIL: %u pixels or windows off the screen\n", bad);
 		return 1;
 	}

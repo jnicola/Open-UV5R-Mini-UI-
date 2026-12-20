@@ -10,6 +10,10 @@
  * the optional 9x12 font, or the existing 6x8 font when that asset is not built in.
  * With UI+ fonts, supporting text is 6x6; status tags have optional compact rounded badges.
  *
+ * While sweeping/checking silently, the active panel shows SCANNING, the existing display choice and
+ * memory-list position/total. RX, hold, TX and entry use the normal panel. The list progress is supplied
+ * by the app; VFO has no memory counter. The compact scan rows fit 16-character names without scrolling.
+ *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
  * The app fills a UiMain_t with what should be on screen and calls UI_MainDraw; only what changed is drawn again
@@ -19,6 +23,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "store/channels.h"
 
 enum { UI_STATE_IDLE = 0, UI_STATE_RX = 1, UI_STATE_TX = 2 };
 enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
@@ -28,7 +33,7 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 
 typedef struct {
 	uint32_t freq;          /* receive frequency, 10 Hz units */
-	char     big[17];       /* shown instead of the frequency when set (channel name or number): large up to 9
+	char     big[CHANNEL_NAME_MAX + 1u];       /* shown instead of the frequency when set (channel name or number): large up to 9
 	                         * characters, longer on two smaller lines (a scrolling 12.5-character 9x12 window with UI_PLUS_FONT) */
 	char     label[13];     /* small text by the badge: channel name or "CH-012"; "" shows "VFO" */
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */
@@ -62,12 +67,13 @@ typedef struct {
 	uint8_t  mic;           /* microphone meter while transmitting: 0 = none, else 1 + the segments lit (0..UI_MIC_SEGS) */
 	char     bottom[22];
 	uint16_t bottom_color;
-	uint16_t scan_pos, scan_total;
+	uint16_t scan_pos, scan_total; /* eligible memory ordinal/total; zero total for VFO */
 } UiMain_t;
 
 /* Draw what differs from the last call; full = everything (after another screen was shown). */
 /* Pixel offset in a 113px viewport. One pass, 3 s at both ends, 350 ms steps;
  * resets to zero and stays there after the final hold. */
+unsigned UI_NameWindowOffset(unsigned len, unsigned cell, unsigned window, uint32_t elapsed_ms);
 unsigned UI_NameOffset(unsigned len, uint32_t elapsed_ms);
 void UI_MainDraw(const UiMain_t *v, bool full);
 

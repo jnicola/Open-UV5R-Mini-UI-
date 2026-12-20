@@ -11,6 +11,12 @@
 #include "app/bcast.h"
 
 StockSettings_t gStock;
+static uint8_t s_entry_len;
+static bool scanning, holding;
+static RadioState_t state = RADIO_RX;
+static bool SCAN_Active(void) { return scanning; }
+static bool SCAN_Holding(void) { return holding; }
+RadioState_t RADIO_State(void) { return state; }
 static uint8_t s_active, zones[2], s_key_act[1], s_key_sub[1];
 static uint16_t s_mode[2];
 static const uint8_t KA_IDS[] = {0};
@@ -54,6 +60,13 @@ int main(void)
         side_view(&u, n, &vf, true, 0, "NORTH COUNTY");
         assert(u.name_freq && !strcmp(u.big, "NORTH COUNTY") && !strcmp(u.label, "001 LOCAL"));
         assert(u.freq == 44600625u);
+        s_active = n; scanning = true;
+        side_view(&u, n, &vf, true, 0, "NORTH COUNTY"); assert(!strcmp(u.label, "LOCAL"));
+        for (unsigned guard = 0; guard < 3; guard++) {
+            holding = guard == 0; state = guard == 1 ? RADIO_RX_OPEN : RADIO_RX; s_entry_len = guard == 2;
+            side_view(&u, n, &vf, true, 0, "NORTH COUNTY"); assert(!strcmp(u.label, "001 LOCAL"));
+        }
+        scanning = holding = false; state = RADIO_RX; s_entry_len = 0;
         side_view(&u, n, &vf, true, 0, "");
         assert(u.name_freq && !strcmp(u.big, "CH-001"));
         side_view(&u, n, &vf, false, -1, "");
