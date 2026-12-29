@@ -8,7 +8,7 @@
 #define EXTFLASH_THEME_HI 0xC000u
 #define EXTFLASH_ZONES_LO 0xC000u      /* and the zone table's sector (store/zones.h), written by programming only */
 #define EXTFLASH_ZONES_HI 0xD000u
-#define EXTFLASH_NAMES_LO 0x0BE000u   /* UI+ channel name suffixes; store/channels.h */
+#define EXTFLASH_NAMES_LO 0x0BE000u   /* optional channel name suffixes; store/channels.h */
 #define EXTFLASH_NAMES_HI 0x0C0000u
 #define EXTFLASH_PIC_LO   0x0C0000u    /* the power-on picture */
 #define EXTFLASH_PIC_HI   0x0C8000u

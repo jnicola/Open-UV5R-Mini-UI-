@@ -1,17 +1,21 @@
 /* Open-UV5R-Mini: the main screen (layout in ui/screen_main.h). */
+#include "lang/lang.h"
 #include "ui/screen_main.h"
 #include "driver/st7735s.h"
 #include "ui/helper.h"
 #include "ui/icons.h"
 #include "ui/status.h"
 #include "ui/theme.h"
-#if UI_PLUS_FONT || CHANNEL_NAMES16
-#include "ui/font9x12.h"
-#endif
-#if UI_PLUS_FONT
-#include "ui/font6x6.h"
-#endif
 #include "ui/userfont.h"
+#include "ui/font9x12.h"
+#include "ui/font.h"
+#include "ui/font6x6.h"
+
+#if UI_LANGUAGE == 5            /* the second side is Be in Russian; A looks the same */
+#define ICON_SIDE_2 ICON_SIDE_BE
+#else
+#define ICON_SIDE_2 ICON_SIDE_B
+#endif
 
 #define BAR_H     11u
 #define PANEL_Y0  13u
@@ -56,10 +60,8 @@ char *UI_FormatFreq(char *b, uint32_t f)
  * after it and a 3-pixel gap. */
 static uint8_t pill_on(uint8_t x, uint8_t y, const char *text, uint16_t fill, uint16_t around)
 {
-	uint8_t n = 0, w;
+	uint8_t n = (uint8_t)FONT_Length(text), w;
 
-	while (text[n])
-		n++;
 	w = (uint8_t)(6 * n + 3);
 	if (x + w > LCD_WIDTH)
 		return x;
@@ -163,6 +165,8 @@ static void draw_ago(const UiSide_t *s, uint8_t y)
 
 static uint16_t freq_color(const UiSide_t *s, bool active)
 {
+	if (s->tx_shown && !s->big[0])       /* the big line is the frequency */
+		return COLOR_RX;
 	if (s->state == UI_STATE_TX)
 		return COLOR_TX;
 	if (s->state == UI_STATE_RX)
@@ -170,17 +174,8 @@ static uint16_t freq_color(const UiSide_t *s, bool active)
 	return active ? COLOR_TEXT : COLOR_DIM;
 }
 
-static unsigned length(const char *s)
-{
-	unsigned n = 0;
+static unsigned length(const char *s) { return FONT_Length(s); }
 
-	while (s[n])
-		n++;
-	return n;
-}
-
-#if UI_PLUS_FONT
-/* Compact rounded status badges; keep the squelch's space reserved at the right. */
 static uint8_t compact_tag(const char *s, uint8_t x, uint8_t y, uint16_t color, uint8_t limit, uint8_t gap)
 {
 	char b[22];
@@ -192,7 +187,6 @@ static uint8_t compact_tag(const char *s, uint8_t x, uint8_t y, uint16_t color, 
 	b[n] = 0;
 	return (uint8_t)(UI_PrintBadge6x6(b, x, y, COLOR_BG, color, COLOR_BG) + gap);
 }
-#endif
 
 static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 {
@@ -231,7 +225,6 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 	}
 
 	ST7735S_FillRect(0, y, LCD_WIDTH, 9, COLOR_BG);
-#if UI_PLUS_FONT
 	if (s->name_freq) {
 		uint8_t limit = s->wfm ? LCD_WIDTH : (uint8_t)(sq_x - 2u);
 		y += 2u;
@@ -249,7 +242,6 @@ static void draw_tags(const UiSide_t *s, uint8_t y, bool active)
 			UI_PrintBadge6x6(sq_x == LCD_WIDTH - 9 ? sq + 2 : sq, sq_x, y, COLOR_BG, c, COLOR_BG);
 		return;
 	}
-#endif
 	x = (uint8_t)(pill(x, y, mode, c) - 3 + gap);
 	if (!s->wfm) {                       /* WFM is receive only: no power letter, and no squelch */
 		x = (uint8_t)(pill(x, y, s->narrow ? "N" : "W", c) - 3 + gap);
@@ -282,68 +274,8 @@ static void draw_no_tx(uint8_t y)
 	ST7735S_End();
 }
 
-/* Keep the UI+ margin, but respect the actual glyph size and receive-only icon. */
-#define NAME_WINDOW 113u
-static uint8_t s_font_revision;
-#if CHANNEL_NAMES16 || UI_PLUS_FONT
-static uint32_t s_scroll_start;
-static uint8_t s_scroll_offset;
-static bool s_scroll_changed;
-#else
-#define s_scroll_offset 0u
-#define s_scroll_changed false
-#endif
-
-unsigned UI_NameWindowOffset(unsigned len, unsigned cell, unsigned window, uint32_t elapsed_ms)
-{
-	if (!cell || !window || len * cell <= window) return 0;
-	unsigned end = len * cell - window, steps = (end + cell - 1u) / cell;
-	uint32_t end_at = 3000u + (steps - 1u) * 350u;
-	if (elapsed_ms < 3000u || elapsed_ms >= end_at + 3000u) return 0;
-	unsigned offset = (1u + (elapsed_ms - 3000u) / 350u) * cell;
-	return offset < end ? offset : end;
-}
-
-unsigned UI_NameOffset(unsigned len, uint32_t elapsed_ms)
-{
-	return UI_NameWindowOffset(len, 9u, NAME_WINDOW, elapsed_ms);
-}
-
-static unsigned name_window(uint8_t x)
-{
-	unsigned w = LCD_WIDTH - x - 2u;
-	return w < NAME_WINDOW ? w : NAME_WINDOW;
-}
-
-/* Extended names always use a single 9x12 line. A different or missing uploaded font
- * falls back to the bundled glyphs, never to the legacy wrapped layout. */
-static bool name_font_ready(void)
-{
-#if CHANNEL_NAMES16
-	return UFONT_Ready() && UFONT_Width() == 9u && UFONT_Height() == 12u;
-#else
-	return UFONT_Ready();
-#endif
-}
-
-static void draw_name(const char *name, uint8_t x, uint8_t y, uint16_t color, bool active)
-{
-	unsigned w = name_window(x), offset = active ? s_scroll_offset : 0;
-	if (name_font_ready()
-#if !CHANNEL_NAMES16
-	    && length(name) * UFONT_Width() <= w
-#endif
-	)
-		UFONT_PrintWindow(name, x, y, (uint8_t)w, offset, color, COLOR_BG);
-#if UI_PLUS_FONT || CHANNEL_NAMES16
-	else UI_PrintWindow9x12(name, x, y, (uint8_t)w, offset, color, COLOR_BG);
-#else
-	else UI_PrintString(name, x, y, color, COLOR_BG, 1);
-#endif
-}
-
 /* Stable scanning heading, the selected display content, and real list progress.
- * Compact text fits all 16 name characters. Only the active panel changes; RX/hold uses draw_side. */
+ * Compact text fits the full channel name. Only the active panel changes; RX/hold uses draw_side. */
 static bool scan_panel(const UiMain_t *v, uint8_t n)
 {
 	return v->active == n && v->scan && !v->scan_hold && v->side[n].state == UI_STATE_IDLE && !v->entry[0];
@@ -351,39 +283,32 @@ static bool scan_panel(const UiMain_t *v, uint8_t n)
 
 static void scan_text(const char *text, uint8_t x, uint8_t y, uint16_t color)
 {
-#if UI_PLUS_FONT
 	UI_PrintString6x6(text, x, y, color, COLOR_BG);
-#else
-	UI_PrintString(text, x, y, color, COLOR_BG, 1);
-#endif
 }
 
 static void draw_scan(const UiMain_t *v, uint8_t n, bool full)
 {
 	const UiSide_t *s = &v->side[n], *o = &s_shown.side[n];
 	uint8_t y = v->single ? SINGLE_Y : panel_y(n);
-	uint8_t detail = v->single ? 43u : 23u, progress = v->single ? 72u : 39u;
+	uint8_t detail = v->single ? 43u : 26u, progress = v->single ? 72u : 40u;
 	char b[12], count[8];
 	if (full) {
-		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), COLOR_ACCENT, COLOR_BG);
+		UI_DrawIcon(n ? &ICON_SIDE_2 : &ICON_SIDE_A, 2, (uint8_t)(y + 1), COLOR_ACCENT, COLOR_BG);
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, COLOR_ACCENT);
-#if UI_PLUS_FONT
-		UI_PrintString9x12("SCANNING", 10, (uint8_t)(y + (v->single ? 23u : 10u)), COLOR_TEXT, COLOR_BG);
-#else
-		UI_PrintString("SCANNING", 10, (uint8_t)(y + (v->single ? 23u : 12u)), COLOR_TEXT, COLOR_BG, v->single ? 2 : 1);
-#endif
+		UI_PrintWindow9x12(TR_SCANNING, 10, (uint8_t)(y + (v->single ? 23u : 12u)), 72, 0, COLOR_TEXT, COLOR_BG);
 	}
 	if (full || differ(s->label, o->label))
 		UI_PrintPadded(s->label, 14, (uint8_t)(y + 2), COLOR_TEXT, COLOR_BG, 12);
 	if (full || s->freq != o->freq || s->name_freq != o->name_freq || differ(s->big, o->big)) {
-		ST7735S_FillRect(0, (uint8_t)(y + detail), LCD_WIDTH, 16, COLOR_BG);
+		/* Two 6px rows, 8px apart; stop before the progress row. */
+		ST7735S_FillRect(0, (uint8_t)(y + detail), LCD_WIDTH, 8u + UI_FONT6X6_HEIGHT, COLOR_BG);
 		scan_text(s->big[0] ? s->big : UI_FormatFreq(b, s->freq), 10, (uint8_t)(y + detail), COLOR_TEXT);
 		if (s->name_freq)
 			scan_text(UI_FormatFreq(b, s->freq), 10, (uint8_t)(y + detail + 8), COLOR_DIM);
 	}
 	if (full || v->scan_pos != s_shown.scan_pos || v->scan_total != s_shown.scan_total) {
-		ST7735S_FillRect(0, (uint8_t)(y + progress), LCD_WIDTH, 8, COLOR_BG);
+		ST7735S_FillRect(0, (uint8_t)(y + progress), LCD_WIDTH, UI_FONT6X6_HEIGHT, COLOR_BG);
 		if (v->scan_total) {
 			const char *p = UI_FormatDec(b, v->scan_pos, v->scan_pos >= 100 ? 3 : v->scan_pos >= 10 ? 2 : 1);
 			unsigned at = 0;
@@ -401,15 +326,51 @@ static void draw_scan(const UiMain_t *v, uint8_t n, bool full)
 	}
 }
 
+#if CHANNEL_NAMES16
+static uint32_t s_scroll_start;
+static uint8_t s_scroll_offset, s_font_revision;
+static bool s_scroll_changed;
+unsigned UI_NameWindowOffset(unsigned len, unsigned cell, unsigned window, uint32_t elapsed_ms)
+{
+	if (!cell || !window || len * cell <= window) return 0;
+	unsigned end = len * cell - window, steps = (end + cell - 1u) / cell;
+	uint32_t end_at = 3000u + (steps - 1u) * 350u;
+	if (elapsed_ms < 3000u || elapsed_ms >= end_at + 3000u) return 0;
+	unsigned offset = (1u + (elapsed_ms - 3000u) / 350u) * cell;
+	return offset < end ? offset : end;
+}
+
+static unsigned name_window(uint8_t x)
+{
+	unsigned w = LCD_WIDTH - x - 2u;
+	return w < 113u ? w : 113u;
+}
+/* An installed NAME font of any size is used; with none, the built-in 9x12. Its own cell is the scroll step. */
+static uint8_t name_height(void)
+{
+	return UFONT_Ready() ? UFONT_Height() : 12u;
+}
+
+static void draw_name(const char *s, uint8_t x, uint8_t y, uint16_t color, bool active)
+{
+	unsigned off = active ? s_scroll_offset : 0;
+	if (UFONT_Ready())
+		UFONT_PrintWindow(s, x, y, (uint8_t)name_window(x), off, color, COLOR_BG);
+	else UI_PrintWindow9x12(s, x, y, (uint8_t)name_window(x), off, color, COLOR_BG);
+}
+#else
+#define s_scroll_changed false
+#endif
+
 static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 {
 	const UiSide_t *s = &v->side[n], *o = &s_shown.side[n];
 	bool active = v->active == n, was = s_shown.active == n;
 	bool typing = active && v->entry[0], typed = was && s_shown.entry[0];
-	bool layout_changed = s->name_freq != o->name_freq;
 	uint8_t y = v->single ? SINGLE_Y : panel_y(n);
 	uint8_t big = v->single ? SINGLE_BIG : 14u, tags = v->single ? SINGLE_TAGS : 35u;
 	char b[12];
+	bool layout_changed = s->name_freq != o->name_freq || s->channel_name != o->channel_name;
 
 	bool scanning = scan_panel(v, n), scanned = scan_panel(&s_shown, n);
 	if (scanning != scanned) {
@@ -422,18 +383,18 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 	}
 
 	if (full || active != was) {
-		UI_DrawIcon(n ? &ICON_SIDE_B : &ICON_SIDE_A, 2, (uint8_t)(y + 1), active ? COLOR_ACCENT : COLOR_DIM, COLOR_BG);
+		UI_DrawIcon(n ? &ICON_SIDE_2 : &ICON_SIDE_A, 2, (uint8_t)(y + 1), active ? COLOR_ACCENT : COLOR_DIM, COLOR_BG);
 		if (!v->single)
 			ST7735S_FillRect(0, (uint8_t)(y + PANEL_H - 1), LCD_WIDTH, 1, active ? COLOR_ACCENT : COLOR_BAR);
 	}
-	if (full || active != was || layout_changed || differ(s->label, o->label)) {
-#if UI_PLUS_FONT
+	if (full || active != was || layout_changed || differ(s->label, o->label)
+	    || s->tx_shown != o->tx_shown) {
 		if (s->name_freq) {
 			ST7735S_FillRect(14, (uint8_t)(y + 2), 72, 8, COLOR_BG);
 			UI_PrintString6x6(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 3), COLOR_DIM, COLOR_BG);
 		} else
-#endif
-		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2), active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
+		UI_PrintPadded(s->label[0] ? s->label : "VFO", 14, (uint8_t)(y + 2),
+		               s->tx_shown && s->channel_name ? COLOR_RX : active ? COLOR_TEXT : COLOR_DIM, COLOR_BG, 12);
 	}
 	bool a = ago(s), changed = full || a != ago(o);
 	if (changed)
@@ -449,31 +410,38 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 	}
 	if (!a && (changed || s->meter != o->meter || s->state != o->state))
 		draw_meter((uint8_t)(y + 1), s->meter, s->state);
+
 	bool text_changed = (active && s_scroll_changed) || full || typed != typing || active != was || s->freq != o->freq
 	                    || differ(s->big, o->big) || s->state != o->state || s->rx_only != o->rx_only || layout_changed;
-	/* Both layouts fit above the mode tags. Clear both rows when entering/leaving the combined layout or typing. */
-	if (!full && (layout_changed || typed != typing))
+	if (!full && (layout_changed || ((s->name_freq || s->channel_name) && typed != typing)))
 		ST7735S_FillRect(0, (uint8_t)(y + 11), LCD_WIDTH, (uint8_t)(tags - 11), COLOR_BG);
 	if (!typing && s->name_freq) {
 		if (text_changed) {
 			uint8_t bx = s->rx_only ? NOTX_X : 10u;
-			uint8_t ny = v->single ? big - 3u : 13u;
-#if !UI_PLUS_FONT
-			if (!v->single && name_font_ready() && UFONT_Height() > 12u) ny -= UFONT_Height() - 12u;
-#endif
-			ST7735S_FillRect(0, (uint8_t)(y + 11), LCD_WIDTH, (uint8_t)(tags - 11), COLOR_BG);
-			if (s->rx_only)
-				draw_no_tx((uint8_t)(y + ny + 2));
-			draw_name(s->big, bx, (uint8_t)(y + ny + 1), freq_color(s, active), active);
-#if UI_PLUS_FONT
-			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + 15), COLOR_DIM, COLOR_BG);
+#if CHANNEL_NAMES16
+			uint8_t height = name_height();
 #else
-			UI_PrintString(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + (name_font_ready() && UFONT_Height() > 12u ? UFONT_Height() + 1u : 13u)),
-			               freq_color(s, active), COLOR_BG, 1);
+			bool font = UFONT_Ready() && length(s->big) * UFONT_Width() <= (unsigned)LCD_WIDTH - bx;
+			uint8_t height = font ? UFONT_Height() : 12u;
 #endif
+			uint8_t ny = v->single ? big - 3u : (uint8_t)(13u - (height > 12u ? height - 12u : 0u));
+			ST7735S_FillRect(0, (uint8_t)(y + 11), LCD_WIDTH, (uint8_t)(tags - 11), COLOR_BG);
+			if (s->rx_only) draw_no_tx((uint8_t)(y + ny + 2));
+#if CHANNEL_NAMES16
+			draw_name(s->big, bx, (uint8_t)(y + ny), freq_color(s, active), active);
+#else
+			if (font) UFONT_Print(s->big, bx, (uint8_t)(y + ny), freq_color(s, active), COLOR_BG, 12);
+			else UI_PrintWindow9x12(s->big, bx, (uint8_t)(y + ny), (uint8_t)(LCD_WIDTH - bx), 0, freq_color(s, active), COLOR_BG);
+#endif
+			UI_PrintString6x6(UI_FormatFreq(b, s->freq), bx, (uint8_t)(y + ny + height + 2),
+			                  s->tx_shown ? COLOR_RX : COLOR_DIM, COLOR_BG);
 		}
 	} else if (typing) {
-		if (!full && !typed && o->rx_only)
+		if (!full && !typed && (o->rx_only
+#if CHANNEL_NAMES16
+		    || o->channel_name
+#endif
+		    ))
 			ST7735S_FillRect(0, (uint8_t)(y + big), LCD_WIDTH, 14, COLOR_BG);
 		if (full || !typed || layout_changed || differ(v->entry, s_shown.entry))
 			UI_PrintString(v->entry, 10, (uint8_t)(y + big), COLOR_WARN, COLOR_BG, 2);
@@ -482,24 +450,37 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 		const char *t = s->big[0] ? s->big : UI_FormatFreq(b, s->freq);
 		if (!full)                           /* the lowest row of a name that was on two lines */
 			ST7735S_FillRect(0, (uint8_t)(y + big + 14), LCD_WIDTH, 1, COLOR_BG);
-		if (!full && (typed || s->rx_only != o->rx_only)) /* entry and receive-only names start at different x */
+		if (!full && (s->rx_only != o->rx_only
+#if CHANNEL_NAMES16
+		    || typed
+#endif
+		    ))                               /* the big line starts somewhere else: all of it cleared */
 			ST7735S_FillRect(0, (uint8_t)(y + big), LCD_WIDTH, 14, COLOR_BG);
 		if (s->rx_only)
 			draw_no_tx((uint8_t)(y + big + 1));   /* the middle of the 14-pixel line */
 		unsigned len = length(t);
-		ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
 #if CHANNEL_NAMES16
-		if (s->big[0]) {
-			draw_name(t, bx, (uint8_t)(y + big + 1u), freq_color(s, active), active);
-		} else
-#else
-		if (s->big[0] && UFONT_Ready() && len * UFONT_Width() <= name_window(bx)) {
-			draw_name(t, bx, (uint8_t)(y + big + (14u - UFONT_Height()) / 2u), freq_color(s, active), active);
-		} else
+		if (s->channel_name && s->big[0] && (len > 9 || UFONT_Ready())) {
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
+			draw_name(t, bx, (uint8_t)(y + big + (14u - name_height()) / 2u), freq_color(s, active), active);
+		} else {
 #endif
-		if (len <= 9) {                         /* large, 9 characters */
+		if (!full && s->big[0] && UFONT_Ready() && len * UFONT_Width() > LCD_WIDTH - bx - 2u)
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);   /* a wide font name before */
+		if (s->big[0] && UFONT_Ready() && len * UFONT_Width() <= LCD_WIDTH - bx - 2u) {
+			/* a channel's name in its installed font: the whole 14-pixel line from bx, so a longer name from
+			 * before leaves nothing of itself */
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
+			UFONT_Print(t, bx, (uint8_t)(y + big + (14u - UFONT_Height()) / 2u), freq_color(s, active), COLOR_BG,
+			            (uint8_t)len);
+		} else if (s->channel_name && len > 9) {
+			ST7735S_FillRect(bx, (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx), 14, COLOR_BG);
+			UI_PrintWindow9x12(t, bx, (uint8_t)(y + big + 1u), (uint8_t)(LCD_WIDTH - bx), 0, freq_color(s, active), COLOR_BG);
+		} else if (len <= 9) {                  /* large, 9 characters */
 			char p[10];
 			unsigned i = 0;
+			if (!full && s->channel_name)        /* a longer name before went further right */
+				ST7735S_FillRect((uint8_t)(bx + 108u), (uint8_t)(y + big), (uint8_t)(LCD_WIDTH - bx - 108u), 14, COLOR_BG);
 			for (; i < 9 && t[i]; i++)
 				p[i] = t[i];
 			for (; i < 9; i++)
@@ -507,29 +488,27 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 			p[9] = 0;
 			UI_PrintString(p, bx, (uint8_t)(y + big), freq_color(s, active), COLOR_BG, 2);
 		} else {
-#if UI_PLUS_FONT || CHANNEL_NAMES16
-			ST7735S_FillRect(bx, (uint8_t)(y + big), 108, 14, COLOR_BG);
-			draw_name(t, bx, (uint8_t)(y + big + 1), freq_color(s, active), active);
-#else
 			/* too long for large: two lines of small text, split at the space nearest the middle (dropped), or
 			 * half way through a name with no space */
-			char l1[17], l2[17];
+			char l1[13], l2[13];
 			unsigned cut = (len + 1) / 2, skip = 0, i;
 			for (unsigned d = 0; d <= len / 2; d++) {
 				if (cut >= d && cut - d > 0 && t[cut - d] == ' ') { cut -= d; skip = 1; break; }
 				if (cut + d < len && t[cut + d] == ' ') { cut += d; skip = 1; break; }
 			}
-			for (i = 0; i < cut && i < 16; i++)
+			for (i = 0; i < cut && i < 12; i++)
 				l1[i] = t[i];
 			l1[i] = 0;
-			for (i = 0; cut + skip + i < len && i < 16; i++)
+			for (i = 0; cut + skip + i < len && i < 12; i++)
 				l2[i] = t[cut + skip + i];
 			l2[i] = 0;
 			ST7735S_FillRect(bx, (uint8_t)(y + big), 108, 14, COLOR_BG);
 			UI_PrintString(l1, bx, (uint8_t)(y + big), freq_color(s, active), COLOR_BG, 1);
 			UI_PrintString(l2, bx, (uint8_t)(y + big + 8), freq_color(s, active), COLOR_BG, 1);
-#endif
 		}
+#if CHANNEL_NAMES16
+		}
+#endif
 	}
 	if (full || active != was || layout_changed || s->am != o->am || s->narrow != o->narrow || s->wfm != o->wfm || s->high_power != o->high_power
 	    || s->squelch != o->squelch
@@ -543,10 +522,8 @@ static void draw_side(const UiMain_t *v, uint8_t n, bool full)
 #define MIC_SEGS UI_MIC_SEGS
 static uint8_t mic_x(const char *text)
 {
-	unsigned n = 0;
+	unsigned n = FONT_Length(text);
 
-	while (text[n])
-		n++;
 	return (uint8_t)(6u * n + (LCD_WIDTH - 6u * n - MIC_SEGS * 3u) / 2u);
 }
 
@@ -561,25 +538,23 @@ static void draw_mic(int8_t lit, uint8_t x0)
 /* ------------------------------------------------------------------------------------------- whole screen */
 void UI_MainDraw(const UiMain_t *v, bool full)
 {
-#if CHANNEL_NAMES16 || UI_PLUS_FONT
+#if CHANNEL_NAMES16
 	const UiSide_t *a = &v->side[v->active], *old = &s_shown.side[s_shown.active];
-#endif
 	bool font_changed = s_font_revision != UFONT_Revision();
 	s_font_revision = UFONT_Revision();
 	if (font_changed) full = true;
-#if CHANNEL_NAMES16 || UI_PLUS_FONT
 	bool reset = full || v->active != s_shown.active || v->single != s_shown.single
-	             || a->freq != old->freq || differ(a->label, old->label) || differ(a->big, old->big) || a->name_freq != old->name_freq
-	             || a->rx_only != old->rx_only || v->entry[0] || v->scan || a->state == UI_STATE_TX;
+	             || a->freq != old->freq || differ(a->label, old->label) || differ(a->big, old->big)
+	             || a->name_freq != old->name_freq || a->channel_name != old->channel_name || a->rx_only != old->rx_only || v->entry[0] || v->scan || a->state == UI_STATE_TX;
 	if (reset) s_scroll_start = v->now_ms;
 	unsigned offset = 0;
-	unsigned cell = 9u;
-	if (!reset) offset = UI_NameWindowOffset(length(a->big), cell, name_window(a->rx_only ? NOTX_X : 10u),
+	unsigned cell = UFONT_Ready() ? UFONT_Width() : 9u;
+	if (!reset && a->channel_name) offset = UI_NameWindowOffset(length(a->big), cell, name_window(a->rx_only ? NOTX_X : 10u),
 	                                        v->now_ms - s_scroll_start);
 	s_scroll_changed = offset != s_scroll_offset;
 	s_scroll_offset = (uint8_t)offset;
-#endif
 
+#endif
 	/* the one side shown has changed, or the layout has: everything again */
 	if (v->single != s_shown.single || (v->single && v->active != s_shown.active))
 		full = true;

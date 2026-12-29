@@ -8,7 +8,7 @@ Needs a checkout of CHIRP (git clone https://github.com/kk7ds/chirp; default: ..
 E:/chirp-ref/chirp) and a host gcc. The external flash starts as your radio's dump (firmware/backups/external-*.bin,
 git-ignored) if there is one, else empty with seeded settings. Checks: download matches the flash; a channel edited
 in CHIRP and uploaded lands in flash; a second download returns exactly what was uploaded; an unchanged upload erases
-nothing; nothing at or past 0xB000 (calibration 0xF000, fonts) changes.
+nothing; calibration and unrelated flash stay unchanged.
 With --names16, seed long names through channels.c and check full names after real
 CHIRP uploads: unrelated edits preserve tails; RX/name changes, deletion, moves and
 swaps cannot attach a mismatched tail. Legacy moves retain only the 12-byte prefix.
@@ -38,6 +38,13 @@ def build(link, names16=False):
     dll = os.path.join(out, 'chirp_host_' + link.replace('-', '_') + ('_names16' if names16 else '')
                        + ('.dll' if os.name == 'nt' else '.so'))
     src = os.path.join(ROOT, 'src')
+    guard = os.path.join(src, 'app', 'serialguard.c')
+    if sys.platform == 'darwin':
+        from pathlib import Path
+        host_guard = Path(out) / 'chirp_serialguard.c'
+        host_guard.write_text(Path(guard).read_text().replace(
+            'section(".ram2.serialguard")', 'section("__DATA,__serialguard")'))
+        guard = str(host_guard)
     subprocess.run(['gcc', '-std=gnu11', '-O1', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                     '-DPROGRAM_HOST_TEST', '-DCHANNELS_HOST_TEST', '-DSETTINGS_ENABLE_SAVE=1',
                     '-DCHANNEL_NAMES16=%d' % names16,
@@ -45,7 +52,7 @@ def build(link, names16=False):
                     '-DPROGRAM_BT=%d' % bt, '-I', src,
                     os.path.join(ROOT, 'tests', 'chirp_host.c'), os.path.join(src, 'app', 'program.c'),
                     os.path.join(src, 'app', 'serial.c'),
-                    os.path.join(src, 'app', 'serialguard.c'),
+                    guard,
                     os.path.join(src, 'store', 'settings.c'), os.path.join(src, 'radio', 'tones.c'), os.path.join(src, 'radio', 'txlock.c'),
                     *([os.path.join(src, 'store', 'channels.c')] if names16 else []), '-o', dll],
                    check=True)
@@ -98,8 +105,13 @@ def run(drv, link, names16=False):
     else:
         ctypes.memset(flash, 0xFF, FLASH)
         assert lib.test_seed() == 0
+        # ANI separator/group enums must also be valid for get/set_settings.
+        flash[0xA009] = flash[0xA00A] = 0
         print('flash: empty, settings seeded')
     assert lib.test_load(), 'settings logs not readable'
+    # Open keeps NAME + FREQ outside the stock settings and CHIRP's write window.
+    assert lib.test_display_fallback() == 0
+    flash[0xA91D:0xA920] = bytes([3, 252, ord('D')])
     long_names = {}
     if names16:
         lib.test_long_seed.argtypes = [ctypes.c_uint16, ctypes.c_uint32, ctypes.c_char_p]
@@ -152,9 +164,12 @@ def run(drv, link, names16=False):
     img = r1.get_mmap().get_packed()
     wait_session(1)
     check('download (%.1f s)' % (time.monotonic() - t), len(img) == drv.UV5RMini.MEM_TOTAL)
-    check('channels = flash 0x0000-0x7FFF', img[:0x8000] == before[:0x8000])
+    check('channels = flash 0x0000-0x7FFF', img[:0x8000] == before[:0x8000],
+          str([(hex(i), before[i], img[i]) for i in range(0x8000) if before[i] != img[i]][:8]))
     check('DTMF = flash 0xA000-0xA1BF', img[0x8080:0x8240] == before[0xA000:0xA1C0])
     check('session that only read writes nothing', sessions[0] == 1 and bytes(flash) == before)
+    r1.set_settings(r1.get_settings())
+    check('unchanged driver reads/applies display settings', r1.get_mmap().get_packed()[0x800D:0x800F] == bytes([0, 0]))
     m = r1.get_memory(1)
     print('  channel 1 as CHIRP reads it: %s %.5f MHz %s' % (m.name.strip() or '(no name)', m.freq / 1e6, m.mode))
 
@@ -194,7 +209,12 @@ def run(drv, link, names16=False):
     check('upload (%.1f s, %d erases)' % (time.monotonic() - t, lib.test_count(0) - e0), sessions[1] == 2)
     check('channels in flash = uploaded image', bytes(flash)[:0x8000] == up[:0x8000])
     check('DTMF in flash = uploaded image', bytes(flash)[0xA000:0xA1C0] == up[0x8080:0x8240])
-    check('nothing at or past 0xB000 changed', bytes(flash)[0xB000:] == before[0xB000:])
+    check('Open display preferences survive upload', bytes(flash)[0xA91D:0xA920] == before[0xA91D:0xA920])
+    expected_high = bytearray(before[0xB000:])
+    if names16:
+        for number in [2, 3, 4, 6, 7, 8, 9]:
+            expected_high[0xBE000 - 0xB000 + (number - 1) * 8] = 0
+    check('only expected suffix invalidations past 0xB000', bytes(flash)[0xB000:] == expected_high)
     check('no refused or bad writes', lib.test_count(2) == 0 and lib.test_count(3) == 0)
     if names16:
         expected = {1: long_names[1], 2: long_names[2][:12], 3: 'RENAMED', 4: None,
@@ -203,7 +223,8 @@ def run(drv, link, names16=False):
         for number, name in expected.items():
             check('long name after CHIRP upload: slot %d' % number,
                   full_name(number) == name, repr(full_name(number)))
-        check('CHIRP leaves suffix storage byte-identical', bytes(flash)[0xBE000:0xC0000] == before[0xBE000:0xC0000])
+        check('changed identities permanently clear their tails',
+              all(flash[0xBE000 + (n - 1) * 8] == 0 for n in [2, 3, 4, 6, 7, 8, 9]))
 
     r2 = download()
     wait_session(3)
@@ -225,6 +246,7 @@ def run(drv, link, names16=False):
         check('nothing sent on the cable', lib.test_count(4) == 0, '%d UART sends' % lib.test_count(4))
 
     # the power-on picture ("P"/"Q", ours: the web page's upload, web/lib/radio.js)
+    before = bytes(flash)
     pipe = Pipe(lib, link == 'bt')
     pipe.write(b'PROGRAMCOLORPROU')
     check('picture: hello acked', pipe.read(1) == b'\x06')
@@ -278,6 +300,16 @@ def run(drv, link, names16=False):
     check('zones: 0xB000 refused', late != b'\x06', repr(late))
     check('zones: only their sector changed', bytes(flash)[:0xC000] == before[:0xC000]
           and bytes(flash)[0xD000:] == before[0xD000:])
+    if names16:
+        from chirp import memmap
+        r2._mmap = memmap.MemoryMapBytes(img)
+        r2.process_mmap()
+        r2.sync_out()
+        wait_session(7)
+        for number in [2, 3, 4, 6, 7, 8, 9]:
+            check('restored legacy record cannot revive tail: %d' % number,
+                  full_name(number) == long_names[number][:12], repr(full_name(number)))
+        check('unrelated suffix survives restore', full_name(1) == long_names[1])
     stop.set()
     return ['%s: %s' % (link, f) for f in fails]
 

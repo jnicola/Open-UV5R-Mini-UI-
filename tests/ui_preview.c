@@ -9,16 +9,16 @@
 #include "ui/screen_apps.h"
 #include "ui/theme.h"
 #include "ui/userfont.h"
+#if CHANNEL_NAMES16
+#include "ui/font9x12.h"
+#endif
 #include "ui/status.h"
 #include "ui/helper.h"
+#include "ui/font6x6.h"
 #include "app/apps.h"
 #include "app/app.h"
 #include "app/keys.h"
 #include "driver/system.h"
-#include "ui/font9x12.h"
-#if UI_PLUS_FONT
-#include "ui/font6x6.h"
-#endif
 
 /* no font installed: the previews draw channel names with the built-in font */
 static unsigned font_slot;
@@ -161,11 +161,11 @@ int main(int argc, char **argv)
 
 		memset(&n, 0, sizeof n);
 		side(&n.side[0], 14655000u, "005 146.550", UI_TONE_NONE, "");
-		strcpy(n.side[0].big, "SIMPLEX");
+		strcpy(n.side[0].big, "SIMPLEX"); n.side[0].channel_name = true;
 		n.side[0].high_power = true;
 		n.side[0].meter = 1;
 		side(&n.side[1], 44200000u, "012 442.000", UI_TONE_CTCSS, "100.0");
-		strcpy(n.side[1].big, "RPT 70CM");
+		strcpy(n.side[1].big, "RPT 70CM"); n.side[1].channel_name = true;
 		n.side[1].shift = 1;
 		n.side[1].high_power = true;
 		n.side[0].squelch = 3; n.side[1].squelch = 9; n.battery = 4;
@@ -173,11 +173,36 @@ int main(int argc, char **argv)
 		UI_MainDraw(&n, true);
 		snprintf(path, sizeof path, "%s/main_names.ppm", dir);
 		dump(path);
-		/* receiving on a named channel, the other side a long name on two lines */
+		/* transmitting on a memory with an offset: the transmit frequency in green (name; name + frequency; frequency) */
+		for (unsigned mode = 0; mode < 3; mode++) {
+			static uint16_t keep[sizeof fb / sizeof(uint16_t)];
+			UiMain_t idle = n, tx;
+			UiSide_t *a = &idle.side[1];
+
+			idle.active = 1;
+			a->channel_name = mode < 2;
+			a->name_freq = mode == 1;
+			if (mode == 1) strcpy(a->label, "CH-012");
+			if (mode == 2) { a->big[0] = 0; strcpy(a->label, "CH-012 RPT 7"); }
+			tx = idle;
+			tx.side[1].state = UI_STATE_TX;
+			tx.side[1].tx_shown = true;
+			tx.side[1].freq = 44700000u;
+			if (mode == 0) strcpy(tx.side[1].label, "012 447.000");
+			UI_MainDraw(&tx, true);
+			memcpy(keep, fb, sizeof fb);
+			snprintf(path, sizeof path, "%s/tx_offset_%u.ppm", dir, mode);
+			dump(path);
+			UI_MainDraw(&idle, true);
+			UI_MainDraw(&tx, false);
+			if (memcmp(keep, fb, sizeof fb)) { printf("tx offset %u: redraw differs\n", mode); return 1; }
+		}
+		UI_MainDraw(&n, true);
+		/* receiving on a named channel, the other side a long single-line name */
 		n.side[0].state = UI_STATE_RX;
 		n.side[0].meter = 5;
 		side(&n.side[1], 46256250u, "001 462.5625", UI_TONE_NONE, "");
-		strcpy(n.side[1].big, "FAMILY CH 1");
+		strcpy(n.side[1].big, "FAMILY CH 1"); n.side[1].channel_name = true;
 		n.side[1].narrow = true;
 		n.dual_watch = true;
 		n.side[0].rx_only = true;            /* the crossed-out "TX" icon on the big line */
@@ -210,7 +235,7 @@ int main(int argc, char **argv)
 	strcpy(v.battery_text, "100%");               /* MENU -> BATTERY: PERCENT; every status icon on */
 	side(&v.side[1], 43950000u, "012 439.500", UI_TONE_DCS, "D023N");
 	v.side[1].shift = -1;
-	strcpy(v.side[1].big, "CITY RPTR 70");   /* too long for large: two small lines */
+	strcpy(v.side[1].big, "CITY RPTR 70"); v.side[1].channel_name = true;   /* a long name remains on one line */
 	strcpy(v.bottom, "DTMF 123*#");
 	v.bottom_color = COLOR_WARN;
 	UI_MainDraw(&v, false);
@@ -608,9 +633,7 @@ int main(int argc, char **argv)
 		strcpy(fm.bottom, "=SEEK A/B RDS * F+UP");
 		gUiStatus.fkey = UI_F_KEY;
 		UI_FmDraw(&fm, true);
-		gUiStatus.fkey = UI_F_NONE;
-		snprintf(path, sizeof path, "%s/app_fm.ppm", dir);
-		dump(path);
+		gUiStatus.fkey = UI_F_NONE;             /* what FM RADIO before 2.4 draws; the pictures of the app: tests/fmradio_host.c */
 
 		/* a call over an app's bar, answering it, and the app's own bar after it, changed meanwhile */
 		{
@@ -654,8 +677,6 @@ int main(int argc, char **argv)
 		strcpy(fm.ps, "WOPN    ");
 		strcpy(fm.rt, "NOW PLAYING: SOME SON");
 		UI_FmDraw(&fm, true);
-		snprintf(path, sizeof path, "%s/app_fm_rds.ppm", dir);
-		dump(path);
 
 		/* the RDS page (A/B), as the FM app fills it */
 		static UiRds_t rp;
@@ -779,241 +800,14 @@ int main(int argc, char **argv)
 		}
 	}
 
-	/* NAME + FREQ: full names and precise frequencies, with the zone in the header. */
-	{
-		UiMain_t n = {0};
-		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
-		side(&n.side[0], 14652000u, "001 LOCAL", UI_TONE_NONE, "");
-		side(&n.side[1], 44600625u, "002 LOCAL", UI_TONE_CTCSS, "88.5");
-		strcpy(n.side[0].big, "NORTH COUNTY");
-		strcpy(n.side[1].big, "SIMPLEX");
-		n.side[0].name_freq = n.side[1].name_freq = true;
-		n.side[0].squelch = n.side[1].squelch = 3;
-		n.battery = 4;
-		UI_MainDraw(&n, true);
-		snprintf(path, sizeof path, "%s/main_name_freq.ppm", dir);
-		dump(path);
-		/* Switching formats, sides, colors, icons and typing must equal a fresh redraw. */
-		for (unsigned single = 0; single < 2; single++)
-			for (unsigned active = 0; active < 2; active++)
-				for (unsigned k = 0; k < 16; k++) {
-					n.single = single; n.active = active;
-					n.side[0].name_freq = k & 1;
-					n.side[1].name_freq = !(k & 2);
-					n.side[0].rx_only = n.side[1].rx_only = !!(k & 4);
-					n.side[0].state = n.side[1].state = k % 3;
-					strcpy(n.side[0].big, k & 2 ? "SHORT" : "NORTH COUNTY");
-					strcpy(n.entry, k & 8 ? "146.52000" : "");
-					UI_MainDraw(&n, false);
-					memcpy(keep, fb, sizeof fb);
-					UI_MainDraw(&n, true);
-					if (memcmp(keep, fb, sizeof fb)) {
-						printf("NAME + FREQ redraw differs: single=%u active=%u scene=%u\n", single, active, k);
-						bad++;
-					}
-				}
-		n.entry[0] = 0;
-		n.side[0].name_freq = n.side[1].name_freq = true;
-		UI_MainDraw(&n, true);
-		snprintf(path, sizeof path, "%s/main_name_freq_single.ppm", dir);
-		dump(path);
-	}
-#if UI_PLUS_FONT
-	/* Compact text keeps its six-pixel advance, clips full cells and erases its spacing pixels. */
-	{
-		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
-		drawn = 0;
-		if (UI_PrintString6x6("AB", 122, 122, COLOR_TEXT, COLOR_BG) != 128 || drawn != 36) bad++;
-		drawn = 0;
-		if (UI_PrintString6x6("A", 123, 122, COLOR_TEXT, COLOR_BG) != 123 || drawn) bad++;
-		if (UI_PrintString6x6("A", 10, 123, COLOR_TEXT, COLOR_BG) != 10 || drawn) bad++;
-		if (UI_PrintString6x6("", 10, 10, COLOR_TEXT, COLOR_BG) != 10 || drawn) bad++;
-		/* Badges must fit as a whole, including their border, and round all four corners. */
-		if (UI_PrintBadge6x6("AB", 119, 121, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 119 || drawn) bad++;
-		if (UI_PrintBadge6x6("A", 119, 122, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 119 || drawn) bad++;
-		if (UI_PrintBadge6x6("", 10, 10, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 10 || drawn) bad++;
-		if (UI_PrintBadge6x6("A", 119, 121, COLOR_TEXT, COLOR_INFO, COLOR_BG) != 128) bad++;
-		if (fb[121][119] != COLOR_BG || fb[121][127] != COLOR_BG || fb[127][119] != COLOR_BG
-		    || fb[127][127] != COLOR_BG || fb[121][120] != COLOR_INFO || fb[127][120] != COLOR_INFO) bad++;
-		UI_PrintString6x6("Abz?", 0, 0, COLOR_TEXT, COLOR_BG);
-		memcpy(keep, fb, sizeof fb);
-		UI_PrintString6x6("aBZ\xff", 0, 0, COLOR_TEXT, COLOR_BG);
-		if (memcmp(keep, fb, sizeof fb)) bad++;
-		UI_PrintString6x6(" ", 0, 0, COLOR_TEXT, COLOR_BG);
-		for (unsigned y = 0; y < 6; y++)
-			for (unsigned x = 0; x < 6; x++)
-				if (fb[y][x] != COLOR_BG) bad++;
-		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_PrintString("UI+ 6X6 GLYPHS", 2, 0, COLOR_ACCENT, COLOR_BG, 1);
-		for (unsigned row = 0; row < 8; row++) {
-			char text[9];
-			for (unsigned col = 0; col < 8; col++) text[col] = (char)(32 + row * 8 + col);
-			text[8] = 0;
-			UI_PrintString6x6(text, 10, (uint8_t)(14 + row * 10), COLOR_TEXT, COLOR_BG);
-		}
-		UI_PrintString6x6("001 LOCAL 146.52000", 10, 100, COLOR_DIM, COLOR_BG);
-		UI_PrintString6x6("FM W L SQ3 CT 88.5", 10, 112, COLOR_INFO, COLOR_BG);
-		UI_PrintBadge6x6("FM", 10, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
-		UI_PrintBadge6x6("W", 28, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
-		UI_PrintBadge6x6("L", 40, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
-		UI_PrintBadge6x6("SQ3", 52, 120, COLOR_BG, COLOR_INFO, COLOR_BG);
-		snprintf(path, sizeof path, "%s/font_compact.ppm", dir);
-		dump(path);
-	}
-	/* Exercise the real renderer at the right/bottom edges and check its fallback rules. */
-	{
-		static uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
-		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		if (UI_PrintString9x12("ABCDEFGHIJKL", 10, 116, COLOR_TEXT, COLOR_BG) != 118)
-			bad++;
-		drawn = 0;
-		if (UI_PrintString9x12("AB", 119, 116, COLOR_TEXT, COLOR_BG) != 128 || drawn != 108)
-			bad++;
-		drawn = 0;
-		if (UI_PrintString9x12("A", 120, 116, COLOR_TEXT, COLOR_BG) != 120 || drawn)
-			bad++;
-		if (UI_PrintString9x12("A", 10, 117, COLOR_TEXT, COLOR_BG) != 10 || drawn)
-			bad++;
-		if (UI_PrintString9x12("", 10, 10, COLOR_TEXT, COLOR_BG) != 10 || drawn)
-			bad++;
-		UI_PrintString9x12("Abz?", 0, 0, COLOR_TEXT, COLOR_BG);
-		memcpy(keep, fb, sizeof fb);
-		UI_PrintString9x12("aBZ\xff", 0, 0, COLOR_TEXT, COLOR_BG);
-		if (memcmp(keep, fb, sizeof fb))
-			bad++;
-		/* Space is opaque, including the right and bottom spacing pixels. */
-		UI_PrintString9x12(" ", 0, 0, COLOR_TEXT, COLOR_BG);
-		for (unsigned y = 0; y < 12; y++)
-			for (unsigned x = 0; x < 9; x++)
-				if (fb[y][x] != COLOR_BG) bad++;
-
-		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_PrintString("UI+ 9X12 GLYPHS", 2, 0, COLOR_ACCENT, COLOR_BG, 1);
-		for (unsigned row = 0; row < 8; row++) {
-			char text[9];
-			for (unsigned col = 0; col < 8; col++) text[col] = (char)(32 + row * 8 + col);
-			text[8] = 0;
-			UI_PrintString9x12(text, 10, (uint8_t)(14 + row * 14), COLOR_TEXT, COLOR_BG);
-		}
-		snprintf(path, sizeof path, "%s/font_glyphs.ppm", dir);
-		dump(path);
-		ST7735S_FillRect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BG);
-		UI_PrintString("CURRENT 6X8", 2, 0, COLOR_ACCENT, COLOR_BG, 1);
-		UI_PrintString("NORTH COUNTY", 10, 12, COLOR_TEXT, COLOR_BG, 1);
-		UI_PrintString("CURRENT 12X16", 2, 30, COLOR_ACCENT, COLOR_BG, 1);
-		UI_PrintString("NORTH RPT", 10, 42, COLOR_TEXT, COLOR_BG, 2);
-		UI_PrintString("UI+ 9X12 / 12 CHARS", 2, 67, COLOR_ACCENT, COLOR_BG, 1);
-		UI_PrintString9x12("NORTH COUNTY", 10, 80, COLOR_TEXT, COLOR_BG);
-		UI_PrintString9x12("146.520 0123", 10, 99, COLOR_TEXT, COLOR_BG);
-		snprintf(path, sizeof path, "%s/font_comparison.ppm", dir);
-		dump(path);
-
-		/* Long/short/frequency/typing changes, both layouts, both icon positions. */
-		UiMain_t n = {0};
-		side(&n.side[0], 14652000u, "001 146.520", UI_TONE_NONE, "");
-		side(&n.side[1], 44200000u, "002 442.000", UI_TONE_NONE, "");
-		strcpy(n.side[0].big, "NORTH COUNTY");
-		strcpy(n.side[1].big, "SEATTLE-RPTR");
-		n.battery = 4;
-		UI_MainDraw(&n, true);
-		snprintf(path, sizeof path, "%s/main_names_12.ppm", dir);
-		dump(path);
-		const char *const names[] = {"ABCDEFGHIJKL", "SHORT", "0123456789", "", "NORTH COUNTY"};
-		for (unsigned single = 0; single < 2; single++)
-			for (unsigned rx = 0; rx < 2; rx++)
-				for (unsigned k = 0; k < 5; k++) {
-					n.single = single; n.active = k % 2;
-					n.side[0].rx_only = rx; n.side[1].rx_only = rx;
-					strcpy(n.side[0].big, names[k]);
-					strcpy(n.side[1].big, names[4 - k]);
-					UI_MainDraw(&n, false);
-					memcpy(keep, fb, sizeof fb);
-					UI_MainDraw(&n, true);
-					if (memcmp(keep, fb, sizeof fb)) {
-						printf("font transition differs: single=%u rx=%u name=%u\n", single, rx, k);
-						bad++;
-					}
-					strcpy(n.entry, "146.52000");
-					UI_MainDraw(&n, false);
-					memcpy(keep, fb, sizeof fb);
-					UI_MainDraw(&n, true);
-					if (memcmp(keep, fb, sizeof fb)) {
-						printf("entry mismatch: single=%u rx=%u name=%u\n", single, rx, k);
-						bad++;
-					}
-					n.entry[0] = 0;
-					UI_MainDraw(&n, false);
-					memcpy(keep, fb, sizeof fb);
-					UI_MainDraw(&n, true);
-					if (memcmp(keep, fb, sizeof fb)) {
-						printf("exit entry mismatch: single=%u rx=%u name=%u\n", single, rx, k);
-						bad++;
-					}
-				}
-	}
-#endif
-
-#if UI_PLUS_FONT || CHANNEL_NAMES16
-	/* Long names: crop a reference strip made with the original whole-glyph renderer. */
-	{
-		UiMain_t n = {0}, ref;
-		uint16_t keep[128][128], strip[12][16 * 9];
-		side(&n.side[0], 14652000u, "001 146.520", UI_TONE_NONE, "");
-		side(&n.side[1], 44200000u, "002 442.000", UI_TONE_NONE, "");
-		strcpy(n.side[0].big, "MOUNT HOOD NORTH");
-		strcpy(n.side[1].big, "ABCDEFGHIJKLMNOP");
-		for (unsigned c=0;c<16;c++) {
-			char glyph[2]={n.side[0].big[c],0};
-			UI_PrintString9x12(glyph,0,0,COLOR_TEXT,COLOR_BG);
-			for(unsigned y=0;y<12;y++) memcpy(strip[y]+c*9,fb[y],9*sizeof(uint16_t));
-		}
-		n.battery=4;
-		for(unsigned single=0;single<2;single++) for(unsigned combined=0;combined<2;combined++) for(unsigned rx=0;rx<2;rx++) {
-			n.single=single;n.side[0].name_freq=combined;n.side[0].rx_only=rx;
-			const unsigned times[]={0,2999,3000,3349,3350,3699,3700,4049,4050,7049,7050,20000,0xffffffffu};
-			const unsigned offsets[]={0,0,9,9,18,18,27,27,31,31,0,0,0};
-			for(unsigned k=0;k<sizeof times/sizeof *times;k++) {
-				n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=times[k];UI_MainDraw(&n,false);
-				memcpy(keep,fb,sizeof fb);
-				if (UI_NameOffset(16,times[k]) != offsets[k]) { printf("scroll offset at %u\n",times[k]);bad++; }
-				ref=n;UI_MainDraw(&ref,true);
-				unsigned x=rx?15:10, y=single?(combined?44:47):(combined?27:28);
-				for(unsigned row=0;row<12;row++) memcpy(fb[y+row]+x,strip[row]+(rx && offsets[k]==31 ? 33 : offsets[k]),(rx ? 111 : 113)*sizeof(uint16_t));
-				if(memcmp(keep,fb,sizeof fb)) { printf("scroll pixels at %u single=%u combined=%u rx=%u\n",times[k],single,combined,rx);bad++; }
-			}
-		}
-		/* Pause/reset while scanning, transmitting, switching sides, and after renaming to a short name. */
-		n.single=false;n.side[0].name_freq=false;n.side[0].rx_only=false;
-		for(unsigned state=0;state<5;state++) {
-			n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=4050;UI_MainDraw(&n,false);
-			ref=n;ref.now_ms=4100;
-			if(state==0) ref.scan=true;
-			if(state==1) ref.side[0].state=UI_STATE_TX;
-			if(state==2) ref.active=1;
-			if(state==3) strcpy(ref.side[0].big,"SHORT");
-			if(state==4) strcpy(ref.entry,"146.52000");
-			UI_MainDraw(&ref,false);memcpy(keep,fb,sizeof fb);UI_MainDraw(&ref,true);
-			if(memcmp(keep,fb,sizeof fb)) {printf("scroll reset %u\n",state);bad++;}
-		}
-		for(unsigned len=0;len<=12;len++) for(unsigned t=0;t<10000;t+=137) if(UI_NameOffset(len,t)) bad++;
-		for(unsigned len=13;len<=16;len++) {
-			unsigned end=len*9-113, end_at=3000+(len-13)*350;
-			if(UI_NameOffset(len,2999) || UI_NameOffset(len,end_at)!=end || UI_NameOffset(len,end_at+2999)!=end
-			   || UI_NameOffset(len,end_at+3000) || UI_NameOffset(len,60000)) bad++;
-			for(unsigned t=0;t<10000;t+=137) if(UI_NameOffset(len,t)>end) bad++;
-		}
-		n.now_ms=0;UI_MainDraw(&n,true);snprintf(path,sizeof path,"%s/main_name_scroll_start.ppm",dir);dump(path);
-		n.now_ms=4050;UI_MainDraw(&n,false);snprintf(path,sizeof path,"%s/main_name_scroll_end.ppm",dir);dump(path);
-	}
-#endif
-	/* Scan panel: both sides/layouts, all display choices, 16-character names and 999/999.
+	/* Scan panel: both sides/layouts, all display choices, 12-character names and 999/999.
 	 * Every incremental transition must exactly match a clean render, including RX/hold/stop/typing. */
 	{
 		UiMain_t n = {0};
 		static uint16_t keep[128][128];
 		side(&n.side[0], 44287500u, "LOCAL", UI_TONE_CTCSS, "107.2");
 		side(&n.side[1], 14652000u, "001 LOCAL", UI_TONE_NONE, "");
-		strcpy(n.side[1].big, "SIMPLEX"); n.side[1].name_freq = true;
+		strcpy(n.side[1].big, "SIMPLEX"); n.side[1].channel_name = true;
 		n.battery = 3; n.bottom_color = COLOR_DIM;
 		for (unsigned single = 0; single < 2; single++) for (unsigned active = 0; active < 2; active++) {
 			n.single = single; n.active = active; n.scan = true; n.scan_hold = false;
@@ -1021,15 +815,17 @@ int main(int argc, char **argv)
 			strcpy(a->label, "LOCAL"); a->state = UI_STATE_IDLE;
 			for (unsigned mode = 0; mode < 4; mode++) {
 				strcpy(a->big, mode == 1 ? "CH-211" : mode == 2 ? "" : "KJ7IY COLTON");
-				a->name_freq = mode == 3; n.scan_pos = 37; n.scan_total = 100;
+				a->channel_name = mode == 0 || mode == 3;
+				a->name_freq = mode == 3;
+				n.scan_pos = 37; n.scan_total = 100;
 				UI_MainDraw(&n, true);
 				if (!single && !active) {
-					const char *names[] = {"name", "number", "freq", "name_freq"};
+					const char *names[] = {"name", "number", "freq", "name_frequency"};
 					snprintf(path, sizeof path, "%s/scan_%s.ppm", dir, names[mode]); dump(path);
 				}
 				for (unsigned change = 0; change < 13; change++) {
 					UiMain_t next = n; UiSide_t *b = &next.side[active];
-					if (change == 0) strcpy(b->big, "ABCDEFGHIJKLMNOP");
+					if (change == 0) strcpy(b->big, "NORTH COUNTY");
 					if (change == 1) strcpy(b->big, "X");
 					if (change == 2) next.scan_pos = next.scan_total = 999;
 					if (change == 3) next.scan_pos = next.scan_total = 1;
@@ -1045,20 +841,16 @@ int main(int argc, char **argv)
 					UI_MainDraw(&n, true); UI_MainDraw(&next, false); memcpy(keep, fb, sizeof fb);
 					UI_MainDraw(&next, true);
 					if (change == 2) { /* verify the rendered digits, not just incremental/full agreement */
-						unsigned cy = single ? 92 : 52 + active * 51;
-#if UI_PLUS_FONT
+						unsigned cy = single ? 92 : 53 + active * 51;
 						UI_PrintString6x6("999/999", 84, cy, COLOR_INFO, COLOR_BG);
-#else
-						UI_PrintString("999/999", 84, cy, COLOR_INFO, COLOR_BG, 1);
-#endif
 					}
 					if (memcmp(keep, fb, sizeof fb)) {printf("scan transition %u mode %u single %u active %u\n", change, mode, single, active);bad++;}
 					UI_MainDraw(&n, false); memcpy(keep, fb, sizeof fb); UI_MainDraw(&n, true);
 					if (memcmp(keep, fb, sizeof fb)) {printf("scan return %u mode %u single %u active %u\n", change, mode, single, active);bad++;}
-					if (!active && mode == 3 && change == 0) {
+					if (!active && mode == 0 && change == 0) {
 						UI_MainDraw(&next, true); snprintf(path, sizeof path, "%s/scan_%s.ppm", dir, single ? "single" : "long_name"); dump(path);
 					}
-					if (!single && !active && mode == 3 && change == 5) {
+					if (!single && !active && mode == 0 && change == 5) {
 						UI_MainDraw(&next, true); snprintf(path, sizeof path, "%s/scan_receiving.ppm", dir); dump(path);
 					}
 				}
@@ -1067,7 +859,167 @@ int main(int argc, char **argv)
 			}
 		}
 	}
-	/* Actual optional NAME slot, independent of the compiled UI+ font switch. */
+
+	/* Combined name/frequency layout: partial redraws must match a complete redraw. */
+	for (unsigned single = 0; single < 2; single++) for (unsigned active = 0; active < 2; active++) {
+		UiMain_t n = {0};
+		n.single = single; n.active = active; n.battery = 3; n.bottom_color = COLOR_DIM;
+		side(&n.side[0], 14652000u, "CH-001", UI_TONE_NONE, "");
+		side(&n.side[1], 44200000u, "CH-002", UI_TONE_CTCSS, "100.0");
+		strcpy(n.side[0].big, "NORTH COUNTY"); n.side[0].channel_name = true; strcpy(n.side[1].big, "SOUTH COUNTY"); n.side[1].channel_name = true;
+		n.side[0].name_freq = n.side[1].name_freq = true;
+		n.side[0].squelch = n.side[1].squelch = 3; n.side[0].high_power = true;
+		if (!active) {
+			UI_MainDraw(&n, true);
+			snprintf(path, sizeof path, "%s/name_frequency_%s.ppm", dir, single ? "single" : "dual"); dump(path);
+		}
+		for (unsigned change = 0; change < 13; change++) {
+			UiMain_t next = n; UiSide_t *a = &next.side[active];
+			if (change == 0) a->name_freq = false;
+			if (change == 1) a->freq = 44600625u;
+			if (change == 2) strcpy(a->big, "SHORT");
+			if (change == 3) a->rx_only = true;
+			if (change == 4) a->state = UI_STATE_RX;
+			if (change == 5) a->state = UI_STATE_TX;
+			if (change == 6) strcpy(next.entry, "145.52500");
+			if (change == 7) next.scan = true;
+			if (change == 8) next.single = !single;
+			if (change == 9) next.active ^= 1;
+			if (change == 10) strcpy(a->label, "001 LOCAL");
+			if (change == 11) { a->tone_kind = UI_TONE_DCS; strcpy(a->tone, "88.5/D023N"); a->shift = 1; }
+			if (change == 12) { a->name_freq = a->channel_name = false; a->big[0] = 0; }
+			uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+			UI_MainDraw(&n, true); UI_MainDraw(&next, false); memcpy(keep, fb, sizeof fb);
+			UI_MainDraw(&next, true);
+			if (memcmp(keep, fb, sizeof fb)) { printf("name/freq transition %u single %u active %u\n", change, single, active); bad++; }
+			UI_MainDraw(&n, false); memcpy(keep, fb, sizeof fb); UI_MainDraw(&n, true);
+			if (memcmp(keep, fb, sizeof fb)) { printf("name/freq return %u single %u active %u\n", change, single, active); bad++; }
+		}
+		UI_MainDraw(&n, true); drawn = 0; UI_MainDraw(&n, false);
+		if (drawn) { printf("unchanged name/freq redrew %u pixels\n", drawn); bad++; }
+	}
+
+	/* Ordinary NAME uses all twelve glyphs on one row, including RX-only and both panel layouts. */
+	for (unsigned single = 0; single < 2; single++) for (unsigned active = 0; active < 2; active++)
+	for (unsigned rx_only = 0; rx_only < 2; rx_only++) {
+		UiMain_t n = {0};
+		n.single = single; n.active = active; n.battery = 3; n.bottom_color = COLOR_DIM;
+		side(&n.side[0], 14652000u, "001 146.520", UI_TONE_NONE, "");
+		side(&n.side[1], 44200000u, "002 442.000", UI_TONE_NONE, "");
+		UiSide_t *a = &n.side[active];
+		a->channel_name = true; a->rx_only = rx_only; strcpy(a->big, "KJ7IY COLTON");
+		if (!active && !rx_only) {
+			UI_MainDraw(&n, true);
+			snprintf(path, sizeof path, "%s/name_12_%s.ppm", dir, single ? "single" : "dual"); dump(path);
+		}
+		uint16_t keep[LCD_HEIGHT][LCD_WIDTH];
+		UI_MainDraw(&n, true); memcpy(keep, fb, sizeof fb);
+		UiMain_t tail = n; tail.side[active].big[11] = 'X'; UI_MainDraw(&tail, true);
+		unsigned changed = 0, bx = rx_only ? 15 : 10;
+		unsigned y0 = single ? 47 : 28 + 51 * active;
+		for (unsigned y = 0; y < LCD_HEIGHT; y++) for (unsigned x = 0; x < LCD_WIDTH; x++)
+			if (keep[y][x] != fb[y][x]) {
+				changed++;
+				if (y < y0 || y >= y0 + 12 || x < bx + 11 * 9 || x >= bx + 12 * 9) bad++;
+			}
+		if (!changed) { puts("twelfth name character missing"); bad++; }
+		for (unsigned change = 0; change < 11; change++) {
+			UiMain_t next = n; UiSide_t *b = &next.side[active];
+			if (change == 0) strcpy(b->big, "X");
+			if (change == 1) b->name_freq = true;
+			if (change == 2) { b->channel_name = false; strcpy(b->big, "CH-001"); }
+			if (change == 3) { b->channel_name = false; b->big[0] = 0; }
+			if (change == 4) b->rx_only = !rx_only;
+			if (change == 5) strcpy(next.entry, "145.52500");
+			if (change == 6) next.scan = true;
+			if (change == 7) b->state = UI_STATE_RX;
+			if (change == 8) b->state = UI_STATE_TX;
+			if (change == 9) next.active ^= 1;
+			if (change == 10) next.single = !single;
+			UI_MainDraw(&n, true); UI_MainDraw(&next, false); memcpy(keep, fb, sizeof fb);
+			UI_MainDraw(&next, true);
+			if (memcmp(keep, fb, sizeof fb)) { printf("name transition %u single %u active %u rxonly %u\n", change, single, active, rx_only); bad++; }
+			UI_MainDraw(&n, false); memcpy(keep, fb, sizeof fb); UI_MainDraw(&n, true);
+			if (memcmp(keep, fb, sizeof fb)) { printf("name return %u single %u active %u rxonly %u\n", change, single, active, rx_only); bad++; }
+		}
+	}
+#if CHANNEL_NAMES16
+	/* Timing boundaries and incremental redraws after leaving a scrolled name. */
+	{
+		UiMain_t n = {0}, next;
+		uint16_t pixels[128][128];
+		side(&n.side[0], 14652000u, "001 146.520", UI_TONE_NONE, "");
+		side(&n.side[1], 44200000u, "002 442.000", UI_TONE_NONE, "");
+		n.side[0].channel_name = n.side[1].channel_name = true;
+		strcpy(n.side[0].big, "MOUNT HOOD NORTH");
+		strcpy(n.side[1].big, "ABCDEFGHIJKLMNOP");
+		n.battery = 4;
+		for (unsigned state = 0; state < 5; state++) {
+			n.now_ms = 0; UI_MainDraw(&n, true);
+			n.now_ms = 4050; UI_MainDraw(&n, false);
+			next = n; next.now_ms = 4100;
+			if (state == 0) next.scan = true;
+			if (state == 1) next.side[0].state = UI_STATE_TX;
+			if (state == 2) next.active = 1;
+			if (state == 3) strcpy(next.side[0].big, "SHORT");
+			if (state == 4) strcpy(next.entry, "146.52000");
+			UI_MainDraw(&next, false); memcpy(pixels, fb, sizeof fb); UI_MainDraw(&next, true);
+			if (memcmp(pixels, fb, sizeof fb)) { printf("name scroll reset %u\n", state); bad++; }
+		}
+		for (unsigned len = 0; len <= 12; len++)
+			for (unsigned t = 0; t < 10000; t += 137)
+				if (UI_NameWindowOffset(len, 9, 113, t)) bad++;
+		for (unsigned width = 111; width <= 113; width += 2) for (unsigned len = 13; len <= 16; len++) {
+			unsigned end = len * 9 - width, end_at = 3000 + (len - 13) * 350;
+			if (UI_NameWindowOffset(len, 9, width, 2999)
+			    || UI_NameWindowOffset(len, 9, width, end_at) != end
+			    || UI_NameWindowOffset(len, 9, width, end_at + 2999) != end
+			    || UI_NameWindowOffset(len, 9, width, end_at + 3000)
+			    || UI_NameWindowOffset(len, 9, width, 60000)) bad++;
+		}
+	}
+	/* Combined layout: prove the long name actually moves, the frequency stays fixed,
+	 * and incremental resets match full frames. No uploaded font is selected here. */
+	for (unsigned single = 0; single < 2; single++) for (unsigned rx = 0; rx < 2; rx++) {
+		UiMain_t n = {0}; uint16_t start[128][128], end[128][128], keep[128][128];
+		n.single = single; n.battery = 3;
+		side(&n.side[0], 14652000u, "CH-001", UI_TONE_NONE, "");
+		side(&n.side[1], 44200000u, "CH-002", UI_TONE_CTCSS, "100.0");
+		for (unsigned side_n = 0; side_n < 2; side_n++) {
+			n.side[side_n].name_freq = n.side[side_n].channel_name = true;
+			strcpy(n.side[side_n].big, "ABCDEFGHIJKLMNOP");
+		}
+		n.side[0].rx_only = rx;
+		UI_MainDraw(&n, true); memcpy(start, fb, sizeof fb);
+		n.now_ms = 4050; UI_MainDraw(&n, false); memcpy(end, fb, sizeof fb);
+		unsigned x = rx ? 15u : 10u, y = single ? 43u : 26u;
+		if (!memcmp(start, end, sizeof fb)) { puts("combined name did not scroll"); bad++; }
+		for (unsigned row = 0; row < 128; row++) if (row < y || row >= y + 12)
+			if (memcmp(start[row], end[row], sizeof start[row])) { puts("combined scroll changed another row"); bad++; }
+		UI_MainDraw(&n, true);
+		UI_PrintWindow9x12(n.side[0].big, x, y, rx ? 111 : 113, rx ? 33 : 31, COLOR_TEXT, COLOR_BG);
+		if (memcmp(end, fb, sizeof fb)) { puts("combined scroll end pixels"); bad++; }
+		n.now_ms = 0; UI_MainDraw(&n, true);
+		if (!rx) { snprintf(path, sizeof path, "%s/name_frequency_16_%s_start.ppm", dir, single ? "single" : "dual"); dump(path); }
+		n.now_ms = 4050; UI_MainDraw(&n, false);
+		if (!rx) { snprintf(path, sizeof path, "%s/name_frequency_16_%s_end.ppm", dir, single ? "single" : "dual"); dump(path); }
+		n.now_ms = 8000; UI_MainDraw(&n, false);
+		if (memcmp(start, fb, sizeof fb)) { puts("combined name did not return"); bad++; }
+		for (unsigned state = 0; state < 7; state++) {
+			n.now_ms = 0; UI_MainDraw(&n, true); n.now_ms = 4050; UI_MainDraw(&n, false);
+			UiMain_t next = n;
+			if (state == 0) next.scan = true;
+			if (state == 1) next.side[0].state = UI_STATE_TX;
+			if (state == 2) next.active = 1;
+			if (state == 3) strcpy(next.side[0].big, "SHORT");
+			if (state == 4) strcpy(next.entry, "146.52000");
+			if (state == 5) next.side[0].name_freq = false;
+			if (state == 6) next.side[0].rx_only = !rx;
+			UI_MainDraw(&next, false); memcpy(keep, fb, sizeof fb); UI_MainDraw(&next, true);
+			if (memcmp(keep, fb, sizeof fb)) { printf("combined reset %u single=%u rx=%u\n", state, single, rx); bad++; }
+		}
+	}
+	/* Actual optional NAME slot and bundled fallback, in both panel layouts. */
 	{
 		FILE *f=fopen("assets/fonts/uploadable/ui-plus-9x12.fnt","rb");
 		if(!f) return 2;
@@ -1077,15 +1029,15 @@ int main(int argc, char **argv)
 		if(!UFONT_Ready() || UFONT_Width()!=9 || UFONT_Height()!=12) bad++;
 		UiMain_t n={0}; uint16_t startpx[128][128], endpx[128][128];
 		side(&n.side[0],14652000,"001",UI_TONE_NONE,"");
-		strcpy(n.side[0].big,"ABCDEFGHIJKLMNOP");n.battery=4;
-		for(unsigned single=0;single<2;single++) for(unsigned combined=0;combined<2;combined++) for(unsigned rx=0;rx<2;rx++) {
-			n.single=single;n.side[0].name_freq=combined;n.side[0].rx_only=rx;
+		n.side[0].channel_name=true;strcpy(n.side[0].big,"ABCDEFGHIJKLMNOP");n.battery=4;
+		for(unsigned single=0;single<2;single++) for(unsigned rx=0;rx<2;rx++) {
+			n.single=single;n.side[0].rx_only=rx;
 			n.now_ms=0;UI_MainDraw(&n,true);memcpy(startpx,fb,sizeof fb);
 			n.now_ms=4050;UI_MainDraw(&n,false);memcpy(endpx,fb,sizeof fb);
-			unsigned x=rx?15:10,y=single?(combined?44:47):(combined?27:28);
+			unsigned x=rx?15:10,y=single?47:28;
 			UI_MainDraw(&n,true);
 			UFONT_PrintWindow(n.side[0].big,x,y,rx?111:113,rx?33:31,COLOR_TEXT,COLOR_BG);
-			if(memcmp(endpx,fb,sizeof fb)) { printf("uploaded font scroll pixels single=%u combined=%u rx=%u\n",single,combined,rx);bad++; }
+			if(memcmp(endpx,fb,sizeof fb)) { printf("uploaded font scroll pixels single=%u rx=%u\n",single,rx);bad++; }
 			n.now_ms=0;UI_MainDraw(&n,true);n.now_ms=8000;UI_MainDraw(&n,false);
 			if(memcmp(startpx,fb,sizeof fb)) {puts("uploaded font one-pass return");bad++;}
 			/* Reload same dimensions: reset without changing channel or forcing redraw. */
@@ -1093,12 +1045,11 @@ int main(int argc, char **argv)
 			UFONT_Reload();UI_MainDraw(&n,false);
 			if(memcmp(startpx,fb,sizeof fb)) {puts("font reload reset");bad++;}
 		}
-		n.single=false;n.side[0].name_freq=true;n.side[0].rx_only=false;
+		n.single=false;n.side[0].rx_only=false;
 		n.now_ms=0;UI_MainDraw(&n,true);snprintf(path,sizeof path,"%s/optional_name_font.ppm",dir);dump(path);
-		font_slot=0;UFONT_Reload();strcpy(n.side[0].big,"ABCDEFGHIJKLMN X");n.side[0].name_freq=false;
+		font_slot=0;UFONT_Reload();strcpy(n.side[0].big,"ABCDEFGHIJKLMN X");
 		UI_MainDraw(&n,false);memcpy(startpx,fb,sizeof fb);UI_MainDraw(&n,true);
 		if(memcmp(startpx,fb,sizeof fb)) {puts("font removal fallback redraw");bad++;}
-#if CHANNEL_NAMES16
 		/* Even without a slot, extended names remain one 9x12 line; never wrap. */
 		UI_PrintWindow9x12("ABCDEFGHIJKLMN X",10,28,113,0,COLOR_TEXT,COLOR_BG);
 		if(memcmp(startpx,fb,sizeof fb)) {puts("fallback wrapped or changed font");bad++;}
@@ -1111,12 +1062,18 @@ int main(int argc, char **argv)
 		}
 		font_bytes[30]=crc&255;font_bytes[31]=crc>>8;font_slot=1;UFONT_Reload();
 		if(!UFONT_Ready() || UFONT_Width()!=8) {puts("alternate font fixture invalid");bad++;}
-		UI_MainDraw(&n,false);
-		if(memcmp(startpx,fb,sizeof fb)) {puts("non-9x12 slot changed required presentation");bad++;}
+		/* A valid uploaded font of another size is used in its own size: its own cell is the scroll step. */
+		n.now_ms=0;UI_MainDraw(&n,true);
+		if(!memcmp(startpx,fb,sizeof fb)) {puts("non-9x12 slot was not used");bad++;}
+		n.now_ms=4050;UI_MainDraw(&n,false);memcpy(endpx,fb,sizeof fb);
+		n.now_ms=0;UI_MainDraw(&n,true);
+		UFONT_PrintWindow(n.side[0].big,10,28,113,16*8-113,COLOR_TEXT,COLOR_BG);
+		if(memcmp(endpx,fb,sizeof fb)) {puts("non-9x12 slot scroll pixels");bad++;}
+		n.now_ms=0;UI_MainDraw(&n,true);
 		font_bytes[0]='X';UFONT_Reload();UI_MainDraw(&n,false);
 		if(memcmp(startpx,fb,sizeof fb)) {puts("corrupt slot changed required presentation");bad++;}
-#endif
 	}
+#endif
 	if (bad) {
 		printf("FAIL: %u pixels or windows off the screen\n", bad);
 		return 1;

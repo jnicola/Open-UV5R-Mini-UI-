@@ -10,10 +10,12 @@
 //   zones     src/store/zones.h (MM9PDY's MMZ1 table at 0xC000: 64-byte header with a CRC-16/XMODEM over bytes 0-61
 //             and the zones, 24 names of 16 bytes, 24 bitmaps of 128 bytes)
 //
-// Physical 0xB000 and 0xD000 onward are not written. UI+ uses a capability-gated virtual name window at D000-EFFF
+// Physical 0xB000 and 0xD000 onward are not written. Extended names use a capability-gated virtual name window at D000-EFFF
 // backed by physical BE000-BFFFF. The zone table's own sector at 0xC000 is writable, and
 // writing its first block empties the sector on the radio (src/app/program.c), so the whole table goes at once.
 // Calibration sits at 0xF000 (AGENTS.md rule 6).
+
+import { modeTable } from './modes.js';
 
 export const PROG_BAUD = 115200;
 export const HELLO_TEXT = 'PROGRAMCOLORPROU';
@@ -41,8 +43,9 @@ export const FREQ_SAVED_MAX = 99999999;
 // Amateur bands this radio transmits in (src/radio/txlock.h, the widest regions).
 export const HAM_BANDS = [[14400000, 14800000], [42000000, 45000000]];
 
-export const STEPS = [250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000];   // src/radio/radio.c RADIO_Steps
+export const STEPS = [250, 500, 625, 1000, 1250, 2000, 2500, 5000, 10000, 833];   // src/radio/radio.c RADIO_Steps
 export const MODULATION = ['Auto', 'FM', 'AM', 'USB'];
+export const NO_SQUELCH = 15;       // a channel without its own: the radio uses the side's (app.c, over 9)
 export const PTT_ID = ['Off', 'At start', 'At end', 'Both'];
 
 /* ---------------------------------------------------------------------------------------------- bytes */
@@ -187,8 +190,8 @@ export function decodeChannel(rec) {
     mode: hasExt ? rec[16] : 0,
     mod: hasExt ? rec[17] & 3 : 0,
     modeIdx: hasExt ? (rec[17] >> 2) & 3 : 0,
-    step: hasExt ? rec[17] >> 4 : 0,
-    squelch: hasExt ? rec[18] & 15 : 0,
+    step: hasExt ? rec[17] >> 4 : 4,       // none of its own: 12.5 kHz is what it gets when another of these is set
+    squelch: hasExt && (rec[18] & 15) <= 9 ? rec[18] & 15 : NO_SQUELCH,
     name,
   };
 }
@@ -226,7 +229,7 @@ export function encodeChannel(ch, old) {
 export function newChannel(over = {}) {
   return {
     rx: 0, tx: 0, rxTone: 0, txTone: 0, lowPower: false, pttId: 0, narrow: false, scan: true,
-    signal: 0, hasExt: false, mode: 0, mod: 0, modeIdx: 0, step: 4, squelch: 0, name: '', ...over,
+    signal: 0, hasExt: false, mode: 0, mod: 0, modeIdx: 0, step: 4, squelch: NO_SQUELCH, name: '', ...over,
   };
 }
 
@@ -236,7 +239,7 @@ export function channelAt(cp, slot) {
 }
 
 
-// UI+ stores the extra four ASCII characters separately, bound to RX and the exact 12-byte stock prefix.
+// The extension stores the extra four ASCII characters separately, bound to RX and the exact 12-byte stock prefix.
 function nameCrc(rec, tail) {
   let crc = 0x55494E31;
   for (let i = 0; i < 20; i++) {
@@ -563,8 +566,8 @@ export function validateChannel(ch, lock) {
   if (/[^\x20-\x7E]/.test(ch.name)) errors.push('The name is plain ASCII only.');
   if (toneKind(ch.rxTone) === TONE_NONE && ch.rxTone) errors.push('The receive tone is not one the radio has.');
   if (toneKind(ch.txTone) === TONE_NONE && ch.txTone) errors.push('The transmit tone is not one the radio has.');
-  if (ch.step > 8) errors.push('The step is not one the radio has.');
-  if (ch.squelch > 9) errors.push('The squelch is 0 to 9.');
+  if (ch.step >= STEPS.length) errors.push('The step is not one the radio has.');
+  if (ch.squelch > 9 && ch.squelch !== NO_SQUELCH) errors.push('The squelch is 0 to 9.');
   return { errors, warnings };
 }
 
@@ -576,7 +579,7 @@ const onOff = ['Off', 'On'];
 export const SETTINGS = [
   { off: 0x00, name: 'Squelch', kind: 'number', min: 0, max: 9 },
   { off: 0x01, name: 'Battery save', kind: 'list', options: onOff },
-  { off: 0x03, name: 'Backlight', kind: 'list', options: ['Always', '5 s', '10 s', '15 s', '20 s'] },
+  { off: 0x03, name: 'Backlight', kind: 'list', options: ['Always', '5 s', '10 s', '15 s', '20 s', '30 s', '1 min', '2 min', '5 min'] },
   { off: 0x04, name: 'Dual watch', kind: 'list', options: onOff },
   { off: 0x05, name: 'TX timeout', kind: 'list', options: ['Off', '15 s', '30 s', '45 s', '60 s', '75 s', '90 s', '105 s', '120 s', '135 s', '150 s', '165 s', '180 s'] },
   { off: 0x06, name: 'Beep', kind: 'list', options: onOff },
@@ -584,8 +587,8 @@ export const SETTINGS = [
   { off: 0x0A, name: 'Scan mode', kind: 'list', options: ['Time', 'Carrier', 'Search'] },
   { off: 0x0B, name: 'PTT ID (VFO)', kind: 'list', options: ['Off', 'At start', 'At end', 'Both'] },
   // Byte values retain stock's order; order controls only the menu presentation.
-  { off: 0x0D, name: 'Show A as', kind: 'list', options: ['Name', 'Freq', 'CH #', 'Name + Freq'], order: [0, 2, 1, 3] },
-  { off: 0x0E, name: 'Show B as', kind: 'list', options: ['Name', 'Freq', 'CH #', 'Name + Freq'], order: [0, 2, 1, 3] },
+  { off: 0x0D, name: 'Show A as', kind: 'list', options: ['Name', 'Freq', 'CH #'], order: [0, 2, 1] },
+  { off: 0x0E, name: 'Show B as', kind: 'list', options: ['Name', 'Freq', 'CH #'], order: [0, 2, 1] },
   { off: 0x0F, name: 'Busy lock', kind: 'list', options: onOff },
   { off: 0x10, name: 'Auto lock', kind: 'list', options: onOff },
   { off: 0x14, name: 'Tail elimination', kind: 'list', options: onOff },
@@ -684,7 +687,7 @@ export function decodeVfo(rec) {
   v.txTone = toneNormalise(u16(rec, 10));
   v.power = rec[16] ? 1 : 0;
   v.narrow = (rec[17] & 0x40) !== 0;
-  v.step = rec[19] <= 8 ? rec[19] : 4;
+  v.step = rec[19] === 0 && rec[30] === 0xA9 ? 9 : rec[19] <= 8 ? rec[19] : 4;   // 9, 8.33 kHz: src/store/settings.h SETTINGS_STEP_833
   v.squelch = (rec[31] & 0xF0) === 0xA0 && (rec[31] & 0x0F) <= 9 ? rec[31] & 0x0F : 0xFF;
   return v;
 }
@@ -704,7 +707,9 @@ export function encodeVfo(rec, v) {
   out[14] = (out[14] & ~0x60) | (v.shift > 0 ? 0x20 : v.shift < 0 ? 0x40 : 0);
   out[16] = v.power ? 1 : 0;
   out[17] = (out[17] & ~0x40) | (v.narrow ? 0x40 : 0);
-  out[19] = v.step & 15;
+  out[19] = v.step <= 8 ? v.step : 0;
+  if (v.step === 9) out[30] = 0xA9;
+  else if (out[30] === 0xA9) out[30] = 0xFF;
   if (v.squelch <= 9) out[31] = 0xA0 | v.squelch;
   putDigits(out, 20, 7, Math.floor(v.offset / 10));
   return out;
@@ -728,7 +733,66 @@ export function cloneCodeplug(cp) {
   return {
     channels: cp.channels.slice(), vfo: cp.vfo.slice(), settings: cp.settings.slice(), dtmf: cp.dtmf.slice(),
     zones: cp.zones.slice(), names: cp.names.slice(), source: cp.source || '',
+    modes: cp.modes,
   };
+}
+
+/* ------------------------------------------------------------------------------------------------- app modes */
+
+const extOf = rec => rec[0] !== 0xFF && ((0x5A ^ sum8(rec, 16)) & 0xFF) === rec[19] && rec[16] !== 0;
+
+// The mode of a channel: its entry in cp.modes, {unknown: true} for a number nobody has a name for, null: none.
+export function modeOfChannel(cp, ch) {
+  if (!ch?.hasExt || !ch.mode) return null;
+  return cp.modes?.find(m => m.id === ch.mode && m.idx === ch.modeIdx) || { unknown: true, id: ch.mode, idx: ch.modeIdx, name: `App mode ${ch.mode}` };
+}
+
+// ch gets a mode (an entry of cp.modes), or with null none. The radio plays FM while the app is not there.
+export function putMode(ch, m) {
+  ch.hasExt = true;
+  ch.mode = m ? m.id : 0;
+  ch.modeIdx = m ? m.idx : 0;
+  if (m) ch.mod = 1;
+}
+
+// The numbers of the modes in cp's channels made this radio's: cp.modes says what they mean now, and after it cp.modes is
+// this radio's table. apps and known: modes.js modeTable. A number without a name stays as it is. -> how many changed
+export function fitModes(cp, apps, known) {
+  const recs = [];
+  for (let i = 0; i < CHANNEL_COUNT; i++) if (extOf(channelAt(cp, i))) recs.push(channelAt(cp, i));
+  if (!cp.modes && recs.length && !apps) return 0;        // a file without names: they are told when a radio is there
+  const was = cp.modes, table = modeTable(apps, known, was || []);
+  cp.modes = table;
+  let n = 0;
+  for (const rec of recs) {
+    const idx = rec[17] >> 2 & 3, meant = (was || table).find(m => m.id === rec[16] && m.idx === idx);
+    const m = meant && table.find(t => t.app === meant.app && t.name === meant.name);
+    if (!m) continue;
+    const flags = (rec[17] & 0xF0) | m.idx << 2 | (m.have ? rec[17] & 3 : 1);
+    if (rec[16] === m.id && rec[17] === flags) continue;
+    rec[16] = m.id;
+    rec[17] = flags;
+    rec[19] = (0x5A ^ sum8(rec, 16)) & 0xFF;
+    n++;
+  }
+  return n;
+}
+
+// What the numbers in a radio mean: its apps', and the ones kept for apps that are not in it. An app written about before it
+// was installed by something else can have another number now: the kept one still means it.
+export function radioModes(apps, known) {
+  const out = modeTable(apps, known), used = new Set(apps.map(a => a.id));
+  for (const more of [modeTable([], known), modeTable([], known.map(k => ({ ...k, last: 0 })))])
+    out.push(...more.filter(m => !used.has(m.id) && !out.some(x => x.id === m.id && x.idx === m.idx)));
+  return out;
+}
+
+// For the page to say: the channels whose mode has no app in the radio. '' : none
+export function missingModes(cp) {
+  const n = {};
+  for (const { ch } of channelList(cp)) { const m = modeOfChannel(cp, ch); if (m && !m.have) n[m.name] = (n[m.name] || 0) + 1; }
+  const list = Object.entries(n).map(([k, v]) => `${k} (${v})`);
+  return list.length ? `Not in the radio: ${list.join(', ')}. Those channels keep their mode and play FM until the app is installed.` : '';
 }
 
 export function sameCodeplug(a, b) {
@@ -923,7 +987,7 @@ async function quiet(link) {
 
 export async function writeBlock(link, addr, data) {
   if (addr >= 0xD000 && addr < 0xF000 && !longNameLinks.has(link) && !await hasLongNames(link))
-    throw new Error('refusing long-name write: this radio has no UI+ name extension');
+    throw new Error('refusing long-name write: this radio has no 16-character name extension');
   if (!writeAllowed(addr, data.length)) throw new Error(`refusing to write 0x${addr.toString(16)}`);
   const f = new Uint8Array(4 + data.length);
   f.set([0x57, addr >> 8, addr & 0xFF, data.length]);
@@ -946,10 +1010,11 @@ export async function readCodeplug(link, { progress = () => {}, log = () => {} }
   await hello(link, log);
   const cp = blankCodeplug();
   const namesSupported = await hasLongNames(link);
-  const total = Object.values(AREAS).reduce((n, a) => n + a.len, 0);
+  const total = Object.entries(AREAS).filter(([name]) => name !== 'names' || namesSupported)
+    .reduce((n, [, a]) => n + a.len, 0);
   let done = 0;
   for (const [name, area] of Object.entries(AREAS)) {
-    if (name === 'names' && !namesSupported) { done += area.len; continue; }
+    if (name === 'names' && !namesSupported) continue;
     for (let off = 0; off < area.len; off += BLOCK) {
       const n = Math.min(BLOCK, area.len - off);
       const data = await readBlock(link, area.addr + off, n);
@@ -982,7 +1047,7 @@ async function hasLongNames(link) {
 export async function writeChanges(link, changes, { progress = () => {}, readBack = true, log = () => {} } = {}) {
   await reopen(link, log);
   if (changes.some(c => c.addr >= 0xD000 && c.addr < 0xF000) && !await hasLongNames(link))
-    throw new Error('This radio does not support 16-character UI+ names. Update its firmware before writing these changes.');
+    throw new Error('This radio does not support 16-character names. Enable the 16-character names option when building its firmware.');
   for (let i = 0; i < changes.length; i++) {
     const c = changes[i];
     await writeBlock(link, c.addr, c.data);
@@ -1057,6 +1122,10 @@ function csvTones(ch) {
   return { ...o, tone: 'Cross', cross: side(tx) + '->' + side(rx) };
 }
 
+// CHIRP's names of digital modes. It refuses a row with a mode it does not know, so the others go out as FM.
+const CSV_MODES = { DMR: 'DMR', P25: 'P25', DV: 'D-STAR', DN: 'YSF' };
+const csvMode = m => m && Object.keys(CSV_MODES).find(k => CSV_MODES[k] === m.name);
+
 export function csvFromCodeplug(cp) {
   const lines = [CSV_HEAD.join(',')];
   let loc = 0;
@@ -1068,7 +1137,7 @@ export function csvFromCodeplug(cp) {
       slot + 1, ch.name, (ch.rx / 1e5).toFixed(5),
       ch.tx === 0 ? 'off' : ch.tx === ch.rx ? '' : ch.tx > ch.rx ? '+' : '-',
       (offset / 1e5).toFixed(6), t.tone, t.r, t.c, t.code, t.pol, t.rxCode, t.cross,
-      ch.narrow ? 'NFM' : 'FM', ((ch.hasExt && STEPS[ch.step]) || 500) / 100 + '',
+      csvMode(modeOfChannel(cp, ch)) || (ch.mod === 2 ? (ch.narrow ? 'NAM' : 'AM') : ch.mod === 3 ? 'USB' : ch.narrow ? 'NFM' : 'FM'), ((ch.hasExt && STEPS[ch.step]) || 500) / 100 + '',
       ch.scan ? '' : 'S', ch.lowPower ? '1.0W' : '5.0W', '', '', '', '', '',
     ].map(csvCell).join(','));
     if (loc > CHANNEL_COUNT) break;
@@ -1116,7 +1185,7 @@ export function channelsFromCsv(text) {
     const ch = newChannel({
       rx: f, tx,
       name: get(row, 'name'),
-      narrow: mode === 'NFM',
+      narrow: mode === 'NFM' || mode === 'NAM',
       scan: get(row, 'skip').toUpperCase() !== 'S',
       lowPower: false,
       pttId: 0,
@@ -1141,8 +1210,12 @@ export function channelsFromCsv(text) {
     const step = parseFloat(get(row, 'tstep'));
     if (Number.isFinite(step)) {
       const i = STEPS.findIndex(s => Math.abs(s / 100 - step) < 0.01);
-      if (i >= 0) { ch.hasExt = true; ch.step = i; ch.mod = 0; ch.squelch = 0; }
+      if (i >= 0) { ch.hasExt = true; ch.step = i; }
     }
+    // FM stays Auto, which is AM on the airband. The chip's USB hears both sidebands.
+    const mod = /^N?AM$/.test(mode) ? 2 : /^(USB|LSB|SSB|DSB)$/.test(mode) ? 3 : 0;
+    if (mod) { ch.hasExt = true; ch.mod = mod; }
+    ch.wants = CSV_MODES[mode] || (/^[A-Z0-9 +\-./]{1,12}$/.test(mode) ? mode : '');   // a mode of an app, by its name (applyCsv)
     const loc = parseInt(get(row, 'location'), 10);
     out.push({ slot: Number.isFinite(loc) && loc >= 1 && loc <= CHANNEL_COUNT ? loc - 1 : -1, ch });
   }
@@ -1157,6 +1230,8 @@ export function applyCsv(cp, rows) {
     let at = slot >= 0 && channelAt(cp, slot)[0] === 0xFF ? slot : firstFreeSlot(cp);
     if (at < 0) break;
     if (slot >= 0 && at !== slot) moved++;
+    const m = ch.wants && cp.modes?.find(x => x.name === ch.wants);
+    if (m) putMode(ch, m);
     setChannel(cp, at, ch);
     placed++;
   }
@@ -1186,7 +1261,10 @@ export const BACKUP_FORMAT = 'open-uv5r-mini-cps';
 export function toBackup(cp, note = '') {
   const areas = {};
   for (const k of Object.keys(AREAS)) areas[k] = b64encode(cp[k]);
-  return { format: BACKUP_FORMAT, version: 2, saved: new Date().toISOString(), note, areas };
+  // what the app numbers in the channels mean: another radio has others (modes.js)
+  const used = channelList(cp).map(({ ch }) => modeOfChannel(cp, ch)).filter(m => m && !m.unknown);
+  const modes = [...new Set(used)].map(({ id, idx, app, name }) => ({ id, idx, app, name }));
+  return { format: BACKUP_FORMAT, version: 2, saved: new Date().toISOString(), note, areas, ...(modes.length ? { modes } : {}) };
 }
 
 export function fromBackup(obj) {
@@ -1202,6 +1280,9 @@ export function fromBackup(obj) {
     cp[k] = b;
   }
   cp.source = obj.note || 'file';
+  const word = s => typeof s === 'string' && /^[\x20-\x7e]{1,24}$/.test(s);
+  if (Array.isArray(obj.modes)) cp.modes = obj.modes.filter(m => m && Number.isInteger(m.id) && m.id > 0 && m.id < 256
+    && Number.isInteger(m.idx) && m.idx >= 0 && m.idx < 4 && word(m.app) && word(m.name)).map(({ id, idx, app, name }) => ({ id, idx, app, name, have: false }));
   return cp;
 }
 

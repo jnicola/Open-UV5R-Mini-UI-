@@ -5,8 +5,8 @@
 //   node tests/cps_host.mjs
 
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import * as Cps from '../web/lib/cps.js';
+import { shelfId } from '../web/lib/userapp.js';
 import { LineLink } from '../web/lib/remote.js';
 
 let passed = 0, failed = 0;
@@ -243,21 +243,9 @@ test('an empty slot decodes to nothing', () => {
 
 /* ----------------------------------------------------------------------------------------------------- settings */
 console.log('settings');
-test('display choices preserve stored values and put Name + Freq fourth', () => {
-  const cp = Cps.blankCodeplug();
-  for (const off of [0x0D, 0x0E]) {
-    const def = Cps.SETTINGS.find(s => s.off === off);
-    assert.deepEqual(def.order.map(i => def.options[i]), ['Name', 'CH #', 'Freq', 'Name + Freq']);
-    assert.equal(Cps.settingText(def, 1), 'Freq');
-    assert.equal(Cps.settingText(def, 2), 'CH #');
-    Cps.setSetting(cp, def, 3);
-    assert.equal(cp.settings[off], 3);
-    assert.equal(Cps.settingText(def, cp.settings[off]), 'Name + Freq');
-  }
-});
 test('the settings table names the bytes src/app/app.c has', () => {
   const byOff = new Map(Cps.SETTINGS.map(s => [s.off, s]));
-  assert.equal(byOff.get(0x03).options.length, 5);         // BACKLIGHT, L_BACKLIGHT
+  assert.equal(byOff.get(0x03).options.length, 9);         // BACKLIGHT, L_BACKLIGHT (stock's 5, then 30 s to 5 min)
   assert.equal(byOff.get(0x05).options.length, 13);        // TX TIMEOUT, 13 values
   assert.equal(byOff.get(0x0A).options.length, 3);         // SCAN MODE, L_SCANMODE
   assert.equal(byOff.get(0x15).options.length, 11);        // RPT TAIL, 11 values
@@ -266,6 +254,21 @@ test('the settings table names the bytes src/app/app.c has', () => {
   assert.equal(byOff.get(0x20).options.length, 16);        // VOX DELAY, 500..2000 ms
   assert.equal(byOff.get(0x39).options.length, 8);         // DTMF HOLD, 3..10 s
 });
+test('display menu order preserves stock byte meanings and stays within 0..2', () => {
+  for (const off of [0x0D, 0x0E]) {
+    const def = Cps.SETTINGS.find(x => x.off === off), cp = Cps.blankCodeplug();
+    assert.deepEqual(def.options, ['Name', 'Freq', 'CH #']);
+    assert.deepEqual(def.order.map(i => def.options[i]), ['Name', 'CH #', 'Freq']);
+    for (const value of def.order) {
+      cp.settings.fill(0xEE);
+      Cps.setSetting(cp, def, value);
+      assert.equal(cp.settings[off], value);
+      assert.equal(Cps.settingText(def, cp.settings[off]), ['Name', 'Freq', 'CH #'][value]);
+      for (let i = 0; i < cp.settings.length; i++) if (i !== off) assert.equal(cp.settings[i], 0xEE);
+    }
+  }
+});
+
 test('a setting reads and writes its byte only', () => {
   const cp = Cps.blankCodeplug();
   cp.settings.fill(0xEE);
@@ -307,6 +310,14 @@ test('a VFO record survives decode, encode and decode', () => {
   const back = Cps.decodeVfo(enc);
   assert.deepEqual(back, v);
   assert.deepEqual([...enc.subarray(0, 3)], [4, 3, 3], 'the frequency is one decimal digit a byte');
+});
+test('the 8.33 kHz step is in byte 30, and byte 19 is one stock has', () => {
+  const v = { freq: 11800833, offset: 0, shift: 0, rxTone: 0, txTone: 0, power: 0, narrow: false, step: 9, squelch: 5 };
+  const enc = Cps.encodeVfo(new Uint8Array(32).fill(0xFF), v);
+  assert.deepEqual([enc[19], enc[30], Cps.decodeVfo(enc).step], [0, 0xA9, 9]);
+  const off = Cps.encodeVfo(enc, { ...v, step: 0 });
+  assert.deepEqual([off[19], off[30], Cps.decodeVfo(off).step], [0, 0xFF, 0]);
+  assert.equal(Cps.STEPS[9], 833);
 });
 test('byte 18 follows src/store/settings.c: kept on the same frequency, 4 on airband', () => {
   const rec = new Uint8Array(32);
@@ -356,6 +367,23 @@ test('CSV tones: Tone is TX only, TSQL both, TSQL-R send, DTCS a code', () => {
   assert.equal(rows[3].ch.txTone, 1, 'polarity: send first');
   assert.equal(rows[3].ch.rxTone, 1 + Cps.DCS.length, 'then receive');
   assert.equal(rows[3].ch.scan, false, 'S in Skip');
+});
+test('CSV: the mode is kept, and no channel gets a squelch the file does not have (issue 253)', () => {
+  const head = 'Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,DtcsCode,DtcsPolarity,Mode,TStep,Skip\r\n';
+  const rows = Cps.channelsFromCsv(head + '1,TOWER,127.100000,,,,,,,,AM,8.33,\r\n2,MIL,243.000000,,,,,,,,NAM,25.00,\r\n'
+    + '3,HAM,145.500000,,,,,,,,FM,5.00,\r\n4,SSB,144.300000,,,,,,,,USB,5.00,\r\n5,PMR,446.006250,,,,,,,,NFM,,\r\n');
+  assert.deepEqual(rows.map(r => r.ch.mod), [2, 2, 0, 3, 0]);
+  assert.deepEqual(rows.map(r => r.ch.narrow), [false, true, false, false, true]);
+  const cp = Cps.blankCodeplug();
+  Cps.applyCsv(cp, rows);
+  for (let i = 0; i < 5; i++) {
+    const ch = Cps.getChannel(cp, i), rec = Cps.channelAt(cp, i);
+    assert.equal(ch.squelch, Cps.NO_SQUELCH, 'squelch of ' + i);
+    assert.ok(!ch.hasExt || (rec[18] & 15) > 9, 'the radio keeps the squelch of the side');
+    assert.deepEqual(Cps.validateChannel(ch).errors, []);
+  }
+  const again = Cps.channelsFromCsv(Cps.csvFromCodeplug(cp));
+  assert.deepEqual(again.map(r => r.ch.mod), [2, 2, 0, 3, 0], 'and out again');
 });
 test('a row without a Location goes in the first free slot', () => {
   const cp = Cps.blankCodeplug();
@@ -682,7 +710,9 @@ await atest('a read never asks for an address the page may not touch', async () 
   const radio = new FakeRadio();
   const asks = [];
   const spy = { read: (ms) => radio.read(ms), write: (b) => { if (b[0] === 0x52) asks.push((b[1] << 8) | b[2]); return radio.write(b); } };
-  await Cps.readCodeplug(spy);
+  let progress = 0;
+  await Cps.readCodeplug(spy, { progress: value => { progress = value; } });
+  assert.equal(progress, 1, 'legacy read completes progress without a suffix area');
   for (const a of asks) {
     assert.ok(a < 0x7D00 || a === 0x8000 || a === 0x9000 || (a >= 0xA000 && a < 0xA1C0)
       || a === 0x9044 || (a >= 0xC000 && a < 0xD000), 'read at 0x' + a.toString(16));
@@ -903,9 +933,9 @@ await atest('a codeplug is read over the lent link, and the radio is untouched',
 });
 
 
-console.log('UI+ full names');
+console.log('Extended names');
 test('C and JavaScript decode the same long-name record and CRC', () => {
-  const v = new Uint8Array(readFileSync('build/channel-name-vector.bin'));
+  const v = new Uint8Array(Buffer.from('00206514002065140000000000000004000003594142434445464748494a4b4c4d4e4f50a8685f08', 'hex'));
   const cp = Cps.blankCodeplug(); cp.channels.set(v.subarray(0,32)); cp.names.set(v.subarray(32));
   assert.equal(Cps.getChannel(cp,0).name, 'ABCDEFGHIJKLMNOP');
   const again = Cps.cloneCodeplug(cp); Cps.setChannel(again,0,Cps.getChannel(cp,0));
@@ -936,13 +966,120 @@ await atest('legacy firmware refuses long-name upload before any channel write',
   await assert.rejects(()=>Cps.writeChanges(radio,Cps.changedBlocks(before,after)),/does not support/);
   assert.equal(radio.writes.length,0);
 });
-await atest('UI+ firmware reads, writes and verifies the name extension', async () => {
+await atest('Enabled firmware reads, writes and verifies the name extension', async () => {
   const radio=new FakeRadio(true), before=Cps.blankCodeplug();
   for(const [k,a] of Object.entries(Cps.AREAS)) radio.mem.set(before[k],a.addr);
   const after=Cps.cloneCodeplug(before);Cps.setChannel(after,998,Cps.newChannel({rx:14652000,name:'ABCDEFGHIJKLMNOP'}));
   await Cps.writeChanges(radio,Cps.changedBlocks(before,after));
-  await Cps.end(radio);const back=await Cps.readCodeplug(radio);
+  await Cps.end(radio);let progress=0;const back=await Cps.readCodeplug(radio,{progress:value=>{progress=value;}});
+  assert.equal(progress,1);
   assert.equal(Cps.getChannel(back,998).name,'ABCDEFGHIJKLMNOP');assert.equal(radio.mem[0xF000],UNCAL);
+});
+
+/* modes of apps: by name in the page and in files, by the radio's own number on the radio */
+const KNOWN = [{ app: 'NXDN', modes: ['NXDN48', 'NXDN96'] }, { app: 'DMR', modes: ['DMR'] }, { app: 'D-STAR', modes: ['D-STAR'] }, { app: 'APRS', modes: ['APRS'], own: 7 }];
+const modeCp = (apps, name) => {
+  const cp = Cps.blankCodeplug();
+  Cps.fitModes(cp, apps, KNOWN);
+  const ch = Cps.newChannel({ rx: 14550000, tx: 14550000, name: 'ONE' });
+  Cps.putMode(ch, cp.modes.find(m => m.name === name));
+  Cps.setChannel(cp, 0, ch);
+  return cp;
+};
+const modeAt = cp => Cps.modeOfChannel(cp, Cps.getChannel(cp, 0));
+const A = [{ id: 33, name: 'NXDN' }, { id: 34, name: 'CALC' }], B = [{ id: 33, name: 'DMR' }, { id: 30, name: 'NXDN' }];
+
+test('only the modes of installed apps are marked as there', () => {
+  assert.deepEqual(modeCp(A, 'NXDN96').modes.filter(m => m.have).map(m => m.name), ['NXDN48', 'NXDN96']);
+  const cp = Cps.blankCodeplug();
+  Cps.fitModes(cp, null, KNOWN);
+  assert.equal(cp.modes.some(m => m.have), false);
+});
+test('a mode is the record the radio reads: the number, which one, FM, the check byte', () => {
+  const r = Cps.channelAt(modeCp(A, 'NXDN96'), 0);
+  assert.deepEqual([...r.slice(16, 20)], [33, 1 | 1 << 2 | 4 << 4, 15, (0x5A ^ (33 + 0x45 + 15)) & 0xFF]);
+});
+test('a backup on another radio: the same mode under that radio\'s number, not the app that has the old one', () => {
+  const file = JSON.parse(JSON.stringify(Cps.toBackup(modeCp(A, 'NXDN96')))), cp = Cps.fromBackup(file);
+  assert.deepEqual(file.modes, [{ id: 33, idx: 1, app: 'NXDN', name: 'NXDN96' }]);
+  Cps.fitModes(cp, B, KNOWN);
+  assert.equal(modeAt(cp).name, 'NXDN96');
+  assert.equal(Cps.channelAt(cp, 0)[16], 30);
+  assert.equal(modeAt(Cps.fromBackup(file)).name, 'NXDN96', 'named before a radio is there');
+});
+test('a mode without its app: kept, FM meanwhile, and there once the app is installed', () => {
+  const cp = Cps.fromBackup(Cps.toBackup(modeCp(A, 'NXDN96')));
+  Cps.channelAt(cp, 0)[17] &= ~3; Cps.channelAt(cp, 0)[19] = (0x5A ^ (Cps.channelAt(cp, 0)[16] + Cps.channelAt(cp, 0)[17] + Cps.channelAt(cp, 0)[18])) & 0xFF;   // AUTO
+  Cps.fitModes(cp, [{ id: 33, name: 'CALC' }], KNOWN);
+  const ch = Cps.getChannel(cp, 0);
+  assert.equal(ch.mod, 1);
+  assert.equal(modeAt(cp).name, 'NXDN96');
+  assert.equal(modeAt(cp).have, false);
+  assert.match(Cps.missingModes(cp), /NXDN96 \(1\)/);
+  assert.equal(shelfId([{ id: 33, name: 'CALC', ext: true }], 'NXDN', '#define APP_MODES "NXDN48,NXDN96"').id, ch.mode, 'the installer gives it that number');
+  // read back after the install, and after an install that gave it another number
+  for (const id of [ch.mode, 40]) {
+    const apps = [{ id: 33, name: 'CALC' }, { id, name: 'NXDN' }], back = Cps.cloneCodeplug(cp);
+    back.modes = Cps.radioModes(apps, KNOWN);
+    Cps.fitModes(back, apps, KNOWN);
+    assert.equal(modeAt(back).have, true);
+    assert.equal(Cps.getChannel(back, 0).mode, id);
+  }
+  assert.equal(Cps.fitModes(cp, [{ id: 33, name: 'CALC' }], KNOWN), 0, 'nothing more to change the second time');
+});
+test('the installer: an app with modes gets its last number back, others the first free one', () => {
+  const code = '#define APP_MODE 1';
+  assert.equal(shelfId([], 'DMR', code, 31).id, 31);
+  assert.equal(shelfId([{ id: 31, name: 'X', ext: true }], 'DMR', code, 31).id, 126);
+  assert.equal(shelfId([], 'CALC', '').id, 30);
+});
+test('an app deleted before a backup is opened: the backup and the installer agree on its number', () => {
+  const code = '#define APP_MODE 1', known = KNOWN.map(k => k.app === 'DMR' ? { ...k, last: 35 } : k);
+  for (const apps of [[], [{ id: 35, name: 'CALC', ext: true }]]) {
+    const cp = Cps.fromBackup(Cps.toBackup(modeCp(B, 'DMR')));
+    Cps.fitModes(cp, apps, known);
+    assert.equal(Cps.getChannel(cp, 0).mode, shelfId(apps, 'DMR', code, 35).id);
+  }
+  // written by another browser, which did not know the number it had
+  const cp = modeCp([], 'DMR');
+  cp.modes = Cps.radioModes([], known);
+  assert.equal(modeAt(cp).name, 'DMR');
+});
+test('a mode of an app this page does not know, from a file, keeps its name', () => {
+  const cp = modeCp(A, 'NXDN48');
+  const file = Cps.toBackup(cp);
+  file.modes[0].app = 'MINE'; file.modes[0].name = 'MINE2';
+  const on = Cps.fromBackup(file);
+  Cps.fitModes(on, B, KNOWN);
+  assert.equal(modeAt(on).name, 'MINE2');
+  assert.notEqual(Cps.channelAt(on, 0)[16], 33, 'not DMR\'s number');
+});
+test('a backup from before modes had names: the numbers stay, as this radio names them', () => {
+  const file = Cps.toBackup(modeCp(A, 'NXDN96'));
+  delete file.modes;
+  const cp = Cps.fromBackup(file);
+  Cps.fitModes(cp, null, KNOWN);
+  assert.equal(modeAt(cp).unknown, true);
+  Cps.fitModes(cp, A, KNOWN);
+  assert.equal(modeAt(cp).name, 'NXDN96');
+  assert.equal(Cps.channelAt(cp, 0)[16], 33);
+});
+test('AM after a mode takes the mode off, and a CSV carries DMR and D-STAR', () => {
+  const cp = modeCp(B, 'DMR'), ch = Cps.getChannel(cp, 0);
+  const csv = Cps.csvFromCodeplug(cp);
+  assert.match(csv.split('\r\n')[1], /,DMR,/);
+  Cps.putMode(ch, null); ch.mod = 2; Cps.setChannel(cp, 0, ch);
+  assert.equal(modeAt(cp), null);
+  const to = Cps.blankCodeplug();
+  Cps.fitModes(to, A, KNOWN);
+  Cps.applyCsv(to, Cps.channelsFromCsv(csv.replace(',DMR,', ',DV,')));
+  assert.equal(modeAt(to).name, 'D-STAR');
+  assert.equal(modeAt(to).have, false);
+});
+test('a damaged list of modes in a file is left out', () => {
+  const file = Cps.toBackup(modeCp(A, 'NXDN48'));
+  file.modes = [{ id: 'x', idx: 0, app: 'A', name: 'B' }, null, { id: 33, idx: 9, app: 'A', name: 'B' }, { id: 33, idx: 0, app: '<b>\n', name: 'B' }];
+  assert.deepEqual(Cps.fromBackup(file).modes, []);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

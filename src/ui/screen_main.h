@@ -6,13 +6,8 @@
  *   y 116-127 bottom line: DTMF heard and notifications (TX refused, saved, tone match); blank otherwise
  *
  * With `single` set only the active side is shown, in the middle of the screen, with more room between its rows.
- * NAME + FREQ keeps the number/zone in the header and draws the full name above the frequency. The name uses
- * the optional 9x12 font, or the existing 6x8 font when that asset is not built in.
- * With UI+ fonts, supporting text is 6x6; status tags have optional compact rounded badges.
- *
- * While sweeping/checking silently, the active panel shows SCANNING, the existing display choice and
- * memory-list position/total. RX, hold, TX and entry use the normal panel. The list progress is supplied
- * by the app; VFO has no memory counter. The compact scan rows fit 16-character names without scrolling.
+ * NAME + FREQ puts a memory name above its frequency. Built-in 9x12 glyphs keep channel names
+ * on one line; 6x6 supporting text leaves room for the frequency and status in NAME + FREQ.
  *
  * A side with nothing on it now shows how long ago it was last heard where its receive icon and S-meter would be.
  *
@@ -32,16 +27,17 @@ enum { UI_TONE_NONE = 0, UI_TONE_CTCSS = 1, UI_TONE_DCS = 2 };
 #define UI_MIC_SEGS   12   /* segments of the microphone meter on the bottom line while transmitting */
 
 typedef struct {
-	uint32_t freq;          /* receive frequency, 10 Hz units */
-	char     big[CHANNEL_NAME_MAX + 1u];       /* shown instead of the frequency when set (channel name or number): large up to 9
-	                         * characters, longer on two smaller lines (a scrolling 12.5-character 9x12 window with UI_PLUS_FONT) */
+	uint32_t freq;          /* the frequency shown, 10 Hz units: receive, or transmit with tx_shown */
+	bool     tx_shown;      /* transmitting with an offset or split: freq is the transmit one, in green */
+	char     big[CHANNEL_NAME_MAX + 1u];       /* shown instead of the frequency when set (channel name or number) */
 	char     label[13];     /* small text by the badge: channel name or "CH-012"; "" shows "VFO" */
 	char     tone[14];      /* tone text ("88.5", "D023N", "88.5/D023N"); "" when none */
 	uint8_t  tone_kind;     /* UI_TONE_* */
 	int8_t   shift;         /* repeater shift: -1, 0, +1 */
 	uint8_t  am;                         /* 0 FM, 1 AM, 2 USB */
 	bool     narrow, high_power;
-	bool     name_freq;     /* full channel name and frequency on separate rows, with number/zone above */
+	bool     channel_name;  /* a named memory in NAME or NAME + FREQ mode */
+	bool     name_freq;     /* memory name and frequency on separate rows */
 	bool     rx_only;       /* a channel (or VFO) with no transmit: a crossed-out "TX" icon left of the big line */
 	uint8_t  squelch;       /* this side's own, 0..9: the "SQ3" tag */
 	bool     wfm;           /* broadcast FM on the MCU's FM receiver: one "WFM" tag instead of FM/AM and W/N */
@@ -53,7 +49,9 @@ typedef struct {
 } UiSide_t;
 
 typedef struct {
-	uint32_t now_ms;       /* monotonic time for selected-name scrolling */
+#if CHANNEL_NAMES16
+	uint32_t now_ms;       /* selected-name scroll clock */
+#endif
 	UiSide_t side[2];       /* 0 = A, 1 = B */
 	uint8_t  active;        /* the side keys act on */
 	bool     single;        /* WATCH MODE SINGLE VFO: only the active side is drawn, with more room */
@@ -67,14 +65,13 @@ typedef struct {
 	uint8_t  mic;           /* microphone meter while transmitting: 0 = none, else 1 + the segments lit (0..UI_MIC_SEGS) */
 	char     bottom[22];
 	uint16_t bottom_color;
-	uint16_t scan_pos, scan_total; /* eligible memory ordinal/total; zero total for VFO */
+	uint16_t scan_pos, scan_total;
 } UiMain_t;
 
 /* Draw what differs from the last call; full = everything (after another screen was shown). */
-/* Pixel offset in a 113px viewport. One pass, 3 s at both ends, 350 ms steps;
- * resets to zero and stays there after the final hold. */
+#if CHANNEL_NAMES16
 unsigned UI_NameWindowOffset(unsigned len, unsigned cell, unsigned window, uint32_t elapsed_ms);
-unsigned UI_NameOffset(unsigned len, uint32_t elapsed_ms);
+#endif
 void UI_MainDraw(const UiMain_t *v, bool full);
 
 /* "145.52000" from 10 Hz units (9 characters, a leading space below 100 MHz). */

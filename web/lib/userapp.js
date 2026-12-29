@@ -3,6 +3,7 @@
 import { makePlan, BUILTINS } from './plan.js';
 import { layoutOf, UNIT, crc32, moduleAt } from './patch.js';
 import { modulesOfVersion } from './appinfo.js';
+import { keptId } from './modes.js';
 import { splitFiles, mainOf, isCode, isCpp, cxxArgs } from './appfiles.js';
 
 export const HEADER = 'src/app/userapp.h';
@@ -13,6 +14,13 @@ const MOVED = [9, 10, 22, 25, 26,                     // apps that were in a bui
 const F_BT = 1, F_SHARED = 4, F_RUN = 8, F_QUIET = 16, F_MODE = 64;   // src/module/map.h
 export const MAX_SIZE = 0x4000;                     // what a radio takes in one go (SCRATCH_LEN)
 const RAM = 0x2A900, RAM_LEN = 1536;                // the RAM apps share, cleared when one opens
+// an app with #define APP_RESIDENT 1 has RAM of its own instead (src/module/map.h), and stays running while others are open
+const resident = (files, code) => {
+  if (!/^[ \t]*#[ \t]*define[ \t]+APP_RESIDENT\b/m.test(code)) return null;
+  const map = files['src/module/map.h'] || '', at = +/MAP_RES_RAM\s+(0x[0-9A-Fa-f]+)/.exec(map)?.[1], end = +/MAP_RES_END\s+(0x[0-9A-Fa-f]+)/.exec(map)?.[1];
+  if (!at || !end) throw new Error('this version has no RAM for an app that stays running');
+  return { at, len: end - at };
+};
 
 // the radio's flash an app of `size` bytes takes, in units
 export const unitsOf = size => size <= UNIT ? 1 : 2 * Math.ceil(size / (2 * UNIT));
@@ -45,7 +53,7 @@ export function hasNeeds(files, code) {
 export const warnOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_WARN[ \t]+"([^"\n]{1,120})"/m.exec(code)?.[1] || '';
 
 // #define APP_ID 9: ours that were in a build once; 0: none
-const idOf = code => { const id = +(/^[ \t]*#[ \t]*define[ \t]+APP_ID[ \t]+(\d+)/m.exec(code)?.[1] || 0); return MOVED.includes(id) ? id : 0; };
+export const idOf = code => { const id = +(/^[ \t]*#[ \t]*define[ \t]+APP_ID[ \t]+(\d+)/m.exec(code)?.[1] || 0); return MOVED.includes(id) ? id : 0; };
 const quiet = code => /^[ \t]*#[ \t]*define[ \t]+APP_QUIET[ \t]+1/m.test(code);
 // #define APP_BT 1: a Bluetooth app (under BLUETOOTH in the menu, and the system lends it the link; system 1.0.18)
 const btOf = code => /^[ \t]*#[ \t]*define[ \t]+APP_BT[ \t]+1/m.test(code);
@@ -97,8 +105,9 @@ export function planUser(files, code = '') {
     const args = one.args.map(a => a === one.src ? src : a === one.obj ? obj : a);
     return { src, obj, args: [...(own.length > 1 ? ['-flto'] : []), ...(isCpp(f.name) ? cxxArgs(args) : args)] };
   });
+  const res = resident(files, code);
   const step = (at, units, id, ver, flags = F_SHARED) => {
-    const set = { APP_DEF: 'APP_USER', APP_AT: '0x' + at.toString(16), APP_UNITS: units, APP_RAM: '0x' + RAM.toString(16), APP_RAM_LEN: RAM_LEN,
+    const set = { APP_DEF: 'APP_USER', APP_AT: '0x' + at.toString(16), APP_UNITS: units, APP_RAM: '0x' + (res ? res.at : RAM).toString(16), APP_RAM_LEN: res ? res.len : RAM_LEN,
       APP_ID: id, APP_FLAGS: flags, APP_VER: ver };
     const args = ld.args.filter(a => !a.startsWith('--defsym=') && a !== one.obj);
     const o = args.indexOf('-o');
@@ -146,15 +155,20 @@ export function makeRoom(mods, units, layout = 4) {
   return best?.names || null;
 }
 
-// The id of an app for the shelf: the one it has in the radio, its own from when it was in a build, or the first free one.
+// The id of an app for the shelf: the one it has in the radio, its own from when it was in a build, for one with modes the
+// one channels may already name (last: the one it had here before it was deleted, or modes.js keptId), or the first free one.
 // all: every app of the radio. -> {id, gone}: gone: copies of it in the main flash, which this one is instead of
-export function shelfId(all, name, code = '') {
+export function shelfId(all, name, code = '', last = 0) {
   const is = all.filter(m => m.name === name), gone = is.filter(m => !m.ext), ok = id => MOVED.includes(id) || (id >= ID_MIN && id <= ID_MAX) || (id >= ID_MORE[0] && id <= ID_MORE[1]);
   const old = is.find(m => m.ext && ok(m.id)) || is.find(m => ok(m.id));
   if (old) return { id: old.id, gone };
   const free = id => !all.some(m => m.id === id && m.name !== name);
   const own = idOf(code);
   if (own && free(own)) return { id: own, gone };
+  if (modeOf(code)) {
+    const id = last && ok(last) && free(last) ? last : keptId(name, free);
+    if (id) return { id, gone };
+  }
   for (const [a, b] of [[ID_MIN, ID_MAX], ID_MORE]) for (let id = a; id <= b; id++) if (free(id)) return { id, gone };
   throw new Error('the radio has no number left for another app');
 }
@@ -164,7 +178,7 @@ export const sectorsOf = size => Math.ceil((size + 256) / 4096);
 
 // A built one for this radio: its id in it (the one place that has it is its header), and is there room
 export function forShelf(bin, have, name, code) {
-  const { id, gone } = shelfId(have.all, name, code), data = bin.slice();
+  const { id, gone } = shelfId(have.all, name, code, have.last?.[name]), data = bin.slice();
   data[32] = id;
   // the big run slot's (src/module/shelf.h): by its size, or where it was linked (MOD_F_BIG, 1.0.18)
   const at = data[8] | data[9] << 8 | data[10] << 16 | data[11] * 0x1000000;

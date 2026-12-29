@@ -23,7 +23,7 @@
  * settings live in stock's two logs (store/settings.h), so 0x8000 and 0x9000 read and write the current slot.
  * The zone table, 0xC000-0xCFFF (store/zones.h), is read and written the same way, as MM9PDY's Codeplug Studio does it
  * on stock-based firmware: a write at 0xC000 empties the whole sector first, so the header goes first.
- * UI+ advertises UIN1 at 0x9044; virtual 0xD000-0xEFFF maps to physical 0xBE000-0xBFFFF for name suffixes.
+ * Extended names advertise UIN1 at 0x9044; virtual 0xD000-0xEFFF maps to physical 0xBE000-0xBFFFF for name suffixes.
  * Physical zone-extension sectors and calibration at 0xF000 remain unwritable.
  *
  * Two links (PROGRAM_BT, the Bluetooth edition only): the same protocol also comes over Bluetooth SPP, as stock's
@@ -36,6 +36,7 @@
  * over the cable and, built with PROGRAM_BT, over the Bluetooth queue.
  */
 #include <stdbool.h>
+#include "lang/lang.h"
 #include "app/program.h"
 #include "app/io.h"
 #include "app/monitor.h"
@@ -84,7 +85,7 @@ static void bt_wait_ms(uint32_t ms)
 static void screen(const char *what)
 {
 	ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
-	UI_PrintString("PROGRAMMING", 31, 52, COLOR_TEXT, COLOR_BG, 1);
+	UI_PrintString(TR_PROGRAMMING, 31, 52, COLOR_TEXT, COLOR_BG, 1);
 	UI_PrintString(what, 40, 68, COLOR_ACCENT, COLOR_BG, 1);
 }
 #else
@@ -96,6 +97,7 @@ void program_test_wait_ms(uint32_t ms);
 #endif
 
 #define IDLE_END_MS 3000u
+#define FLUSH_MS    500u             /* quiet this long: the sector goes to the flash while the PC can still be told */
 #define SECTOR      0x1000u
 #define CH_END      0x8000u          /* channels, written in place */
 #define VFO_ADDR    0x8000u          /* 64 bytes: VFO A, B (the VFO log's current slot) */
@@ -122,6 +124,9 @@ static uint32_t s_in_n;
 static uint8_t  s_sec[SECTOR];
 static int32_t  s_sec_addr = -1;
 static bool     s_sec_dirty, s_failed, s_written;
+#if CHANNEL_NAMES16
+static bool     s_names_aware;       /* this session probed UIN1; its editor manages suffixes */
+#endif
 static uint8_t  s_cable;             /* readiness and the wired receive pause (PROGRAM_Ready, app/serial.c) */
 
 #ifndef PROGRAM_HOST_TEST
@@ -133,7 +138,7 @@ static uint8_t  s_cable;             /* readiness and the wired receive pause (P
  * for 3 s at start-up: "PINS OK", "SKIP Rr Bbb" (register r of UART_RouteBits, bit bb), "SKIP Rr ALL", or "PINS ??"
  * (nothing helped: the routing is undone and CHIRP stays off). */
 static bool        s_off;
-static const char *s_diag = "PINS OK";
+static const char *s_diag = TR_PINS_OK;
 static char        s_diag_buf[12];
 static uint32_t    s_check_ms;
 
@@ -182,7 +187,7 @@ static void find_clash(void)
 	for (int r = 0; r < UART_ROUTE_REGS; r++)
 		UART_RouteSkip(r, 0xFFFFFFFFu);
 	s_off = true;
-	s_diag = "PINS ??";
+	s_diag = TR_PINS;
 }
 
 #if PROGRAM_SCREEN_TEST
@@ -191,7 +196,7 @@ static void lcd_step(const char *label)
 {
 	ST7735S_Init();
 	UI_PrintString(label, 4, 40, COLOR_TEXT, COLOR_BG, 2);
-	UI_PrintString(xf_ok() ? "FLASH OK" : "FLASH BAD", 4, 72, xf_ok() ? COLOR_ACCENT : COLOR_WARN, COLOR_BG, 1);
+	UI_PrintString(xf_ok() ? TR_FLASH_OK : TR_FLASH_BAD, 4, 72, xf_ok() ? COLOR_ACCENT : COLOR_WARN, COLOR_BG, 1);
 	for (int i = 0; i < 20; i++) {
 		SYSTEM_DelayMs(100);
 		WATCHDOG();
@@ -207,19 +212,19 @@ void PROGRAM_Init(void)
 {
 	s_cable = CABLE_READY;
 #if PROGRAM_SCREEN_TEST
-	lcd_step("T1 BOOT");
+	lcd_step(TR_T1_BOOT);
 #endif
 	UART_Init(PROGRAM_BAUD);
 	UART_FixedPinsOff();
 #if PROGRAM_SCREEN_TEST
-	lcd_step("W1 FIXED");
+	lcd_step(TR_W1_FIXED);
 #endif
 	ST7735S_Init();
 	find_clash();
 	if (s_off || s_diag == s_diag_buf || PROGRAM_SCREEN_TEST) {
 		ST7735S_FillRect(0, 0, 128, 128, COLOR_BG);
 		ST7735S_SetBacklight(true);      /* power-on keeps the LCD dark until the picture (app.c) */
-		UI_PrintString("CPS CABLE", 37, 52, COLOR_TEXT, COLOR_BG, 1);
+		UI_PrintString(TR_CPS_CABLE, 37, 52, COLOR_TEXT, COLOR_BG, 1);
 		UI_PrintString(s_diag, 34, 68, s_off ? COLOR_WARN : COLOR_ACCENT, COLOR_BG, 1);
 		for (int i = 0; i < 30; i++) {
 			SYSTEM_DelayMs(100);
@@ -326,6 +331,7 @@ static void read_block(uint32_t a, uint8_t *d, uint32_t n)
 			d[i] = gStock.raw[i];
 #if CHANNEL_NAMES16
 	} else if (a == NAMES_CAP && n == 4u) {
+		s_names_aware = true;
 		d[0] = 'U'; d[1] = 'I'; d[2] = 'N'; d[3] = '1';
 #endif
 	} else if (a == LOCK_ADDR && n == 4u) {          /* so the web page can say what would not transmit */
@@ -359,6 +365,25 @@ static bool write_block(uint32_t a, const uint8_t *d, uint32_t n)
 				return false;
 			uint8_t *p = &s_sec[(a + i) & (SECTOR - 1u)];
 			if (*p != d[i]) {
+#if CHANNEL_NAMES16
+				uint32_t slot = (a + i) / CHANNEL_SIZE, off = (a + i) % CHANNEL_SIZE;
+				if (!s_names_aware && slot < CHANNEL_COUNT && (off < 4u || off >= 20u)) {
+					/* A legacy identity edit must not revive an old tail on a later restore.
+					 * Clear its first byte before changing the channel. NOR needs no erase;
+					 * other tails in the sector stay intact. Capability-aware CPS manages
+					 * both records itself and must retain its exact read-back semantics. */
+					uint32_t tail_addr = CHANNEL_NAMES_ADDR + slot * 8u;
+					uint8_t first, zero = 0;
+					EXTFLASH_Read(tail_addr, &first, 1);
+					if (first != 0 && first != 0xFFu) {
+						if (EXTFLASH_Program(tail_addr, &zero, 1)) {
+							s_failed = true;
+							return false;
+						}
+						s_written = true;
+					}
+				}
+#endif
 				*p = d[i];
 				s_sec_dirty = true;
 			}
@@ -671,8 +696,11 @@ static int session(void)
 {
 	uint32_t idle = 0;
 
-	screen(s_link == LINK_BT ? "CPS BT" : "CPS");
+	screen(s_link == LINK_BT ? TR_CPS_BT : TR_CPS);
 	s_failed = s_written = s_sec_dirty = false;
+#if CHANNEL_NAMES16
+	s_names_aware = false;
+#endif
 	s_sec_addr = -1;
 	s_in_n = 0;
 	for (;;) {
@@ -681,6 +709,9 @@ static int session(void)
 
 		WATCHDOG();
 		if (got <= 0) {
+			/* A failure here refuses the PC's next block (s_failed). */
+			if (idle + 50u == FLUSH_MS)
+				(void)flush();
 			if ((idle += 50u) >= IDLE_END_MS)
 				break;
 			continue;
@@ -712,7 +743,14 @@ static int session(void)
 		}
 	}
 end:
-	flush();
+	(void)flush();
+	if (s_failed) {                      /* the PC may have had its OK for the last block already: say it here */
+		screen(TR_WRITE_FAIL);
+		for (int i = 0; i < 30; i++) {
+			PROGRAM_WAIT_MS(100);
+			WATCHDOG();
+		}
+	}
 	return s_written ? PROGRAM_DONE_WRITTEN : PROGRAM_DONE_READ;
 }
 

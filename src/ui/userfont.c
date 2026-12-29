@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: a channel name in an installed bitmap font. See ui/userfont.h. */
 #include "ui/userfont.h"
+#include "ui/font.h"
 #include "app/monitor.h"
 #include "driver/extflash.h"
 #include "driver/st7735s.h"
@@ -8,9 +9,10 @@
 /* The active slot's header, and nothing else: a glyph is read from the flash as it is drawn, so a font costs the
  * image 32 bytes of .bss rather than up to 1920. */
 static uint8_t s_hdr[UFONT_HEADER];
+#if CHANNEL_NAMES16
 static uint8_t s_revision;
-
 uint8_t UFONT_Revision(void) { return s_revision; }
+#endif
 
 /* The system font: the active slot's 64 glyphs, at most 6 bytes each (the height is at most 8, so a column is one
  * byte), 384 bytes, and its place and size. UI_PrintString draws a character from here, with no flash read. */
@@ -100,7 +102,9 @@ bool UFONT_SlotInfo(unsigned slot, char name[17], uint8_t *w, uint8_t *h)
 
 bool UFONT_Reload(void)
 {
+#if CHANNEL_NAMES16
 	s_revision++;
+#endif
 	unsigned slot = THEME_FontGet();
 
 	if (slot < 1 || slot > UFONT_SLOTS) {
@@ -198,12 +202,8 @@ uint8_t UFONT_Print(const char *s, uint8_t x, uint8_t y, uint16_t fg, uint16_t b
 		return x;
 	at = slot_base(THEME_FontGet()) + UFONT_HEADER;
 	while (*s && max_chars--) {
-		unsigned c = (unsigned char)*s++;
+		unsigned c = (unsigned char)FONT_Plain(FONT_Next(&s));   /* no accents in a font of one's own */
 
-		if (c >= 'a' && c <= 'z')
-			c -= 'a' - 'A';
-		if (c < UFONT_FIRST || c >= UFONT_FIRST + UFONT_COUNT)
-			c = '?';
 		if (x + w > LCD_WIDTH || y + h > LCD_HEIGHT)
 			break;
 		EXTFLASH_Read(at + (c - UFONT_FIRST) * w * bpc, glyph, w * bpc);
@@ -229,12 +229,10 @@ uint8_t UFONT_PrintWindow(const char *s, uint8_t x, uint8_t y, uint8_t width, un
 	if (y + h > LCD_HEIGHT) return x;
 	unsigned end = x + width;
 	if (end > LCD_WIDTH) end = LCD_WIDTH;
-	while (*s && offset >= w) { s++; offset -= w; }
+	while (*s && offset >= w) { (void)FONT_Next(&s); offset -= w; }
 	uint32_t at = slot_base(THEME_FontGet()) + UFONT_HEADER;
 	while (*s && x < end) {
-		unsigned c = (unsigned char)*s++;
-		if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
-		if (c < UFONT_FIRST || c >= UFONT_FIRST + UFONT_COUNT) c = '?';
+		unsigned c = (unsigned char)FONT_Plain(FONT_Next(&s));
 		unsigned n = w - offset;
 		if (n > end - x) n = end - x;
 		EXTFLASH_Read(at + (c - UFONT_FIRST) * w * bpc, glyph, w * bpc);

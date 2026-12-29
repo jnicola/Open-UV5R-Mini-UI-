@@ -9,10 +9,10 @@ was a reference for the BK4819's registers, no code was copied. What has been tr
 | --- | --- | --- |
 | Radio core | `src/radio/radio.c` | one VFO; band switch as stock; FM or AM (airband 108–136 MHz is AM on "AUTO"); the BK4819's own squelch (thresholds in `REG_78`, result in `REG_0C` bit 1, as stock); speaker amp, AF unmute and green LED when it opens; key beeps |
 | Screen and keys | `src/app/app.c`, `src/ui/screen_main.c` | both sides at once, each with its badge, channel label, frequency, receive/transmit icon, S-meter and tags (FM/AM, W/N, power bars, shift, CTCSS/DCS); a status bar with volume, squelch, dual watch, scan, lamp, warning and battery icons; 6-digit frequency entry; menu in sections (CHANNEL, SCAN, TRANSMIT, APPS, BLUETOOTH, SYSTEM; ABOUT on the first page), items numbered on across them, a number typed on any menu page goes to that item (two digits, or one and MENU); CHANNEL has FREQUENCY (UP/DOWN steps, or 6 digits) and CH NAME (typed with the keypad letters, [below](#typing-text); MENU saves it to the channel); an RX/TX timer on the bottom line. Each side with nothing on it shows how long ago it was last heard (`42S`, green, up to a minute, then `5M`, `2H`), kept for the 48 channels and frequencies heard last until power-off. A running TIMER shows in the battery's place on every screen (3 s battery, 5 s timer; the countdown in yellow, the stopwatch in blue). Preview on the PC: `python tests/ui_preview.py` |
-| Stock behaviours | `src/app/app.c` | from the stock settings: backlight time-out (5–20 s, first key press only lights the screen), transmit time-out (n × 15 s), busy lockout in VFO mode, key beep |
-| A/B and dual watch | `src/app/app.c`, `src/radio/dualwatch.c` | two sides as stock (each with its own VFO or channel), MENU → A/B switches; MENU → WATCH MODE: SINGLE VFO shows the active side alone, SINGLE WATCH shows both, DUAL WATCH (the stock setting) also listens to both; with DUAL WATCH, the other side is checked while the active one is quiet and shown in green when it opens; PTT-A transmits on A and PTT-B on B whichever side is selected, and the selection stays (only A/B changes it); the other side shows in small text under the frequency |
+| Stock behaviours | `src/app/app.c` | from the stock settings: backlight time-out (5–20 s as stock, or 30 s, 1, 2 or 5 min; with the screen dark the first key press only lights it, except PTT and keys from the remote control), transmit time-out (n × 15 s), busy lockout in VFO mode, key beep |
+| A/B and dual watch | `src/app/app.c`, `src/radio/dualwatch.c` | two sides as stock (each with its own VFO or channel), MENU → A/B switches; MENU → WATCH MODE: SINGLE VFO shows the active side alone, SINGLE WATCH shows both, DUAL WATCH (the stock setting) also listens to both; with DUAL WATCH, the other side is checked while the active one is quiet and shown in green when it opens; PTT-A transmits on A and PTT-B on B whichever side is selected, and the selection stays (only A/B changes it); in SINGLE VFO both PTTs transmit on the side shown; the other side shows in small text under the frequency |
 | = key, monitor, 1750 Hz | `src/app/app.c` (`eq_tick`), `src/radio/radio.c` (`RADIO_Monitor`) | `=` has a press, double-press and hold action, chosen in MENU → SYSTEM → BUTTON MAP (below): NONE, MONITOR, SCAN, A/B, VFO/MR, W/N, POWER, LAMP, DUAL WATCH, KEY LOCK, SPECTRUM, SIG METER, SQUELCH +, SQUELCH -. Hold is MONITOR by default: the squelch is open while `=` is held. While transmitting, `=` held sends 1750 Hz. Battery on the status bar as an icon, percent or volts (MENU → BATTERY). LOCK PTT: the key lock holds PTT too. The last 10 s before the TX time-out show "TX ENDS IN 9S" with the red LED blinking |
-| Apps | `src/app/apps.h`, one file each; screens `src/ui/screen_apps.c` | MENU → APPS: FM RADIO (UP/DOWN 100 kHz, digits a frequency, `=` seek, `*`/`#` volume), SPECTRUM (64 steps round the VFO; digits tune the centre, `*`/`#` step, UP/DOWN move, `=` listens on the centre, MENU tunes to the peak, PTT transmits on its centre), SIGNAL METER (the selected side: VM switches, UP/DOWN step, digits tune; dBm, S-units, peak (`#` clears), history, `*` tick sound; PTT transmits there), CHANNELS (MENU picks one), and the others: the flashlight key held shows each one's keys. SYSTEM INFO is in MENU → ABOUT (1). Apps that aren't built in go into the external flash ([PATCH-UPDATE](PATCH-UPDATE.md)) |
+| Apps | `src/app/apps.h`, one file each; screens `src/ui/screen_apps.c` | MENU → APPS: FM RADIO (UP/DOWN 100 kHz, digits a frequency, `=` seek, `*`/`#` volume, MENU the nine presets, V/M the next one), SPECTRUM (64 steps round the VFO; digits tune the centre, `*`/`#` step, UP/DOWN move, `=` listens on the centre, MENU tunes to the peak, PTT transmits on its centre), SIGNAL METER (the selected side: VM switches, UP/DOWN step, digits tune; dBm, S-units, peak (`#` clears), history, `*` tick sound; PTT transmits there), CHANNELS (MENU picks one), and the others: the flashlight key held shows each one's keys. SYSTEM INFO is in MENU → ABOUT (1). Apps that aren't built in go into the external flash ([PATCH-UPDATE](PATCH-UPDATE.md)) |
 | Bluetooth | `src/bt/`, `src/app/bt*.c`, `src/platform/jl_sdk/bt_le.c` | MENU → BLUETOOTH, a section of its own: BLE SCAN (devices nearby, strongest first; MENU details, 1 active/passive, 0 clear), BT BEACON (1 name, 2 iBeacon, 3 Eddystone URL; MENU on/off, UP/DOWN interval), BT SERIAL (a terminal on the BLE serial link; MENU types a line), BT CHIRP (CHIRP over Bluetooth, through `tools/ble_serial.py` on the PC), BT INFO. In BT SERIAL and BT CHIRP, 5 is pairing mode for 60 s: a phone or PC pairs, typing the six digits the radio shows. BLUETOOTH (ON / OFF) keeps a link for paired phones and PCs. [BLUETOOTH.md](BLUETOOTH.md) |
 | Power saving | `src/app/app.c` (`sleep_tick`), `src/radio/radio.c` (`RADIO_RxSleep`), `src/driver/st7735s.c` (`ST7735S_Sleep`) | MENU → SYSTEM → BAT SAVE (OFF, 1:1, 1:2, 1:4): after 10 s idle on the main screen the receiver listens 100 ms and is off n × 100 ms (A and B in turn with dual watch). SLEEP (OFF, 1, 5, 10, 15, 30 min, 1 h, 2 h; default 1 h), as F4HWN's SetOff, and SLEEP NOW: the backlight blinks for 10 s, then the screen goes off and the receiver listens 200 ms every 3 s; the green LED blinks every 5 s; a signal that opens the squelch (asleep again 15 s after it), a key (not acted on) or PTT wakes it, and so does the charger being plugged in. CHG SLEEP (default ON): OFF, it doesn't sleep by itself while it is charged. The same in the menus and apps; one that plays or records something keeps the receiver on. **Low battery**: under 5 % "BATTERY LOW" and a beep every minute, and transmit is refused unless the radio was switched on with `=` held |
 | DTMF | `src/radio/radio.c`, `src/driver/bk4819.c` | DTMF heard while receiving shows above the key help (`DTMF 123*`), up to 16 characters, cleared after the stock hang time (3 s and up) |
@@ -33,6 +33,9 @@ was a reference for the BK4819's registers, no code was copied. What has been tr
 | Remote control | `src/app/monitor.c` | the PC reads the screen and state and presses keys over the cable or Bluetooth ([below](#remote-control-from-the-pc)) |
 | Update mode | `src/update/update_radio.c` | kept: PTT-A + `=` at power-on |
 
+An app can start in the background at power-on with `APP_AtBoot` (one app at a time; a safe start or safe mode skips it).
+Classic Bluetooth is a separate base, off by default (`ENABLE_BT_CLASSIC`; [BLUETOOTH-CLASSIC](BLUETOOTH-CLASSIC.md)).
+
 Settings are kept the stock way (`ENABLE_SAVE`, on): at power-on the app reads the stock app's own settings: the
 squelch, key beep, each side's VFO (frequency, tones, power, width, step, shift) and channel, and our own extra bytes
 (volume, FM station, APRS settings). Each side keeps its own squelch (MENU → SQUELCH, the side's own settings, or
@@ -49,6 +52,16 @@ frequencies, RX and TX tones (CTCSS or DCS), power and width are used. Checked a
 decoded with their names. If the external flash doesn't answer, MEMORY stays on VFO and the status bar shows a red
 warning triangle.
 
+## Screen language and accented letters
+
+The radio's own screens can be built in English, Spanish, German, Polish, Czech, Russian, Italian, French or Turkish with
+`UI_LANGUAGE` (one language per image; chosen on the web page as "Screen language", also in Radio options). Menu items,
+main-screen messages, help pages and the firmware's own screens are translated; the core update mode, apps from the apps
+repository, preset text messages, key names and the monitor's own reply lines are not. Screen text sent over the link is UTF-8,
+and in the Russian build the second side shows as the Cyrillic Be. The built-in fonts have the accented letters
+of Western Europe, of Polish and of Czech, and the Russian capitals, in every build; an accented letter is two bytes in a
+buffer and one column on the screen. [LANGUAGES](LANGUAGES.md).
+
 ## Keys
 
 Every key was checked on a radio (KEY TEST ROWS readout, then each key pressed, 2026-11-21). Codes are in
@@ -59,7 +72,7 @@ Every key was checked on a radio (KEY TEST ROWS readout, then each key pressed, 
 | MENU (5) | open the menu; in the menu, edit / confirm; in frequency entry, accept |
 | UP (6) / DOWN (7) | step up / down; menu up / down |
 | EXIT (8) | cancel entry; leave the menu |
-| `*` (12) | wide / narrow; held 1 s: key lock (the lock printed on the key); F then `*`: tone scan |
+| `*` (12) | wide / narrow; held 1 s: key lock (the lock printed on the key); F then `*`: tone scan (CTCSS and DCS; also TONE SCAN in BUTTON MAP) |
 | `0` / `1` while scanning | holding on a signal: `0` skips it for SKIP TIME (SESSION, 5/10/15 min); `1` clears all skips. BUTTON MAP offers TEMP SKIP for the same action |
 | F then A/B | reverse: receive and transmit frequencies (and tones) swapped; again: back |
 | F then V/M | the channel into the VFO, to tune or change |
@@ -84,6 +97,11 @@ The receiver tunes 18–660 and 840–1300 MHz, which is what the BK4819 covers;
 firmwares do the same thing in software only: they lift the limits. Above 660 MHz the 400–520 MHz front end is all there is, so
 only strong signals are heard, and the radio never transmits there, whatever the TX LOCK says. Frequencies from 1000 MHz on
 can't be saved (stock's channel and VFO records hold eight digits), and the VFO scan stays within 18–660 MHz.
+
+Held at power-on: **EXIT** starts safe mode. It is a safe start with receive and transmit off (both sides show `SAFE MODE`,
+PTT says `NO TX: SAFE MODE`), the FM radio and home or boot app off, the default colors, and no app mode (MODULATION); a
+mode that would restart the radio says `MODE OFF: SAFE START`. Menu settings and BLUETOOTH changes are saved and apply at the
+next normal start, so MODULATION can be set back to FM there.
 
 In builds with `ENABLE_KEYTEST=1`: hold A/B, V/M or the flashlight key at power-on (PTT not held) to open KEY TEST.
 
@@ -110,7 +128,8 @@ and `. / + # * ( )`. While typing, `#` is the field's F, not the radio's F.
 
 The [web page](https://megathelegend.github.io/Open-UV5R-Mini/remote.html#remote) shows the radio's screen and presses its keys. From a program, the radio answers
 text commands on the cable while it runs (`src/app/monitor.h`): the screen's text, its state, key presses, BK4819 reads, and the open app's own
-commands. Memory and register writes are only in builds with `ENABLE_DEBUGGING=1`. CHIRP still works on the same cable: a monitor command is a line that starts with `!`.
+commands. Memory and register writes are only in builds with `ENABLE_DEBUGGING=1`. CHIRP still works on the same cable: a monitor command is a line that starts with `!`. `!open NAME` opens an installed app
+of that name; an app of the apps repository can have a web page shown by the web page while it is open ([WEB-APPS](WEB-APPS.md)).
 
 1. Plug in the cable and switch the radio on.
 2. Start the monitor (it owns the COM port): `python tools/radiomon.py serve --port COM7`.

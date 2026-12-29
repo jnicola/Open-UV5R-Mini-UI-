@@ -48,7 +48,7 @@ bool SETTINGS_DecodeVfo(const uint8_t rec[32], StockVfo_t *v)
 	v->tx_tone = TONE_Normalise((uint16_t)(rec[10] | rec[11] << 8));
 	v->power = rec[16] ? 1 : 0;
 	v->narrow = (rec[17] & 0x40u) != 0;
-	v->step = rec[19] <= 8 ? rec[19] : 4;
+	v->step = rec[19] == 0 && rec[30] == SETTINGS_STEP_833 ? 9 : rec[19] <= 8 ? rec[19] : 4;
 	v->squelch = (rec[31] & 0xF0u) == 0xA0u && (rec[31] & 0x0Fu) <= 9u ? rec[31] & 0x0Fu : SETTINGS_NO_SQUELCH;
 	return true;
 }
@@ -152,7 +152,11 @@ void SETTINGS_EncodeVfo(uint8_t rec[32], const StockVfo_t *v)
 	rec[14] = (uint8_t)((rec[14] & ~0x60u) | (v->shift > 0 ? 0x20u : v->shift < 0 ? 0x40u : 0u));
 	rec[16] = v->power ? 1 : 0;
 	rec[17] = (uint8_t)((rec[17] & ~0x40u) | (v->narrow ? 0x40u : 0u));
-	rec[19] = v->step;
+	rec[19] = v->step <= 8u ? v->step : 0;      /* stock's list ends at 8 */
+	if (v->step == 9u)
+		rec[30] = SETTINGS_STEP_833;
+	else if (rec[30] == SETTINGS_STEP_833)
+		rec[30] = 0xFF;
 	if (v->squelch <= 9u)                /* else the byte stays as it was (0xFF from stock) */
 		rec[31] = (uint8_t)(0xA0u | v->squelch);
 	put_digits(rec + 20, 7, v->offset / 10u);
@@ -177,9 +181,16 @@ static int log_append(uint32_t header, uint32_t header_len, uint32_t first, uint
 			;
 		if (k == size)
 			return 0;
-		if (EXTFLASH_Program(first + (i + 1u) * size, slot, size))
-			return -1;
-		return EXTFLASH_Program(header + (i >> 3), &CLEAR[i & 7u], 1);
+		/* The next slot must be blank. A power cut after it was programmed and before the header bit was cleared
+		 * leaves it written, and programming over it fails the read-back: then erase and start again. */
+		EXTFLASH_Read(first + (i + 1u) * size, cur, size);
+		for (k = 0; k < size && cur[k] == 0xFFu; k++)
+			;
+		if (k == size) {
+			if (EXTFLASH_Program(first + (i + 1u) * size, slot, size))
+				return -1;
+			return EXTFLASH_Program(header + (i >> 3), &CLEAR[i & 7u], 1);
+		}
 	}
 	EXTFLASH_Read(SETTINGS_TAIL, tail, sizeof tail);
 	if (tail[26] == 0xF1u)               /* the newer key in the first place, the second free again */
@@ -205,6 +216,9 @@ int SETTINGS_SaveSettings(void)
 	uint8_t s[SETTINGS_SET_SLOT];
 	uint16_t c;
 
+	/* Stock and its editors only know NAME, FREQ and NUMBER. */
+	if (gStock.raw[SET_DISP_A] > 2u) gStock.raw[SET_DISP_A] = 0;
+	if (gStock.raw[SET_DISP_B] > 2u) gStock.raw[SET_DISP_B] = 0;
 	for (unsigned i = 0; i < SETTINGS_SET_SLOT; i++)
 		s[i] = i < sizeof gStock.raw ? gStock.raw[i] : 0;
 	for (unsigned i = 0; i < SETTINGS_EXT_LEN; i++)

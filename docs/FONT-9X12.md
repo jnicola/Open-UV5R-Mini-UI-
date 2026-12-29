@@ -1,5 +1,7 @@
 # UI+ channel-name and supporting fonts
 
+**Historical fork notes.** Since the 2026-12-28 integration, the UI+ fonts are built in upstream. `ENABLE_UI_PLUS_FONT` is retired. Enable `ENABLE_CHANNEL_NAMES16=1` for extended names; see [CHANNEL-NAMES.md](CHANNEL-NAMES.md) for current font selection and scrolling.
+
 An original, editable pixel font for community firmware builds. It lives in the repository and is excluded from
 the default build. The font and renderer use the repository's [licence](../LICENSE.md). No external font was copied.
 

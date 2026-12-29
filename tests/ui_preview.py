@@ -4,7 +4,6 @@ draws as PNGs (4x size) into build/ui/, to look at before anything goes on a rad
 
   python tests/ui_preview.py
   python tests/ui_preview.py --screenshots     # also copy them to docs/screenshots/ (README pictures)
-  python tests/ui_preview.py --font9x12        # optional font, tests and previews in build/ui-font9x12/
 """
 import os
 import struct
@@ -12,10 +11,12 @@ import subprocess
 import sys
 import zlib
 
+import fmradio_host
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src')
-FONT9X12 = '--font9x12' in sys.argv[1:]
-OUT = os.path.join(ROOT, 'build', 'ui-font9x12' if FONT9X12 else 'ui')
+NAMES16 = '--names16' in sys.argv[1:]
+OUT = os.path.join(ROOT, 'build', 'ui-names16' if NAMES16 else 'ui')
 SCALE = 4
 
 
@@ -40,17 +41,18 @@ def ppm_to_png(ppm, png):
 def main():
     os.makedirs(OUT, exist_ok=True)
     exe = os.path.join(OUT, 'ui_preview.exe')
-    subprocess.run(['gcc', '-std=c11', '-DCHANNEL_NAMES16=1', '-O1', '-Wall', '-Wextra', '-Werror',
+    subprocess.run(['gcc', '-std=c11', '-O1', '-Wall', '-Wextra', '-Werror',
                     '-Wno-attributes', '-I', os.path.join(ROOT, 'tests', 'stubs'), '-I', SRC,
                     os.path.join(ROOT, 'tests', 'ui_preview.c'), os.path.join(SRC, 'ui', 'screen_main.c'), os.path.join(SRC, 'ui', 'screen_menu.c'),
                     os.path.join(SRC, 'ui', 'screen_apps.c'), os.path.join(SRC, 'ui', 'status.c'),
                     os.path.join(SRC, 'ui', 'helper.c'), os.path.join(SRC, 'ui', 'font.c'),
-                    os.path.join(SRC, 'ui', 'userfont.c'), os.path.join(SRC, 'ui', 'font9x12.c'),
+                    os.path.join(SRC, 'ui', 'userfont.c'),
                     os.path.join(SRC, 'ui', 'icons.c'),
                     os.path.join(SRC, 'app', 'weather.c'), os.path.join(SRC, 'app', 'heard.c'),
-                    '-o', exe] + (['-DUI_PLUS_FONT=1', os.path.join(SRC, 'ui', 'font6x6.c')]
-                                 if FONT9X12 else []), check=True)
+                    os.path.join(SRC, 'ui', 'font6x6.c'), os.path.join(SRC, 'ui', 'font9x12.c'),
+                    '-o', exe] + (['-DCHANNEL_NAMES16=1'] if NAMES16 else []), check=True)
     r = subprocess.run([exe, OUT])
+    r.returncode |= fmradio_host.run(OUT)            # FM RADIO draws its own screens
     for fn in sorted(os.listdir(OUT)):
         if fn.endswith('.ppm'):
             ppm_to_png(os.path.join(OUT, fn), os.path.join(OUT, fn[:-4] + '.png'))

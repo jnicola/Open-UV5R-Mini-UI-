@@ -8,6 +8,8 @@
 #include "driver/system.h"
 #include "driver/uart.h"
 #include "driver/wire.h"
+#include "radio/fmweak.h"
+#include "radio/radio.h"
 #include "radio/rds.h"
 
 static void ls(const char *s);
@@ -22,6 +24,8 @@ extern void          fm_inside_on(void);
 extern void          fm_inside_off(void);
 extern unsigned char fm_inside_freq_set(unsigned khz);    /* stock: its 10 kHz value times 10 */
 extern int           fm_inside_rssi_read(void);
+extern void          save_scan_freq_org(uint32_t khz);
+extern void          FMGLUE_ScanStatus(bool active);
 extern int           fm_inside_st_read(void);
 
 /* ---- JieLi's DAC driver */
@@ -470,7 +474,8 @@ static bool dac_open(void)
 #define CLK_SYS_DIV REG32(0x001E0008u)
 #define CLK_CON2    REG32(0x001E0014u)
 static uint32_t s_old_div, s_old_con2;
-static bool     s_fast;
+static uint8_t  s_fast;                  /* the clock is the fast one: 1, and FAST_WIRE while an app decodes from the wire */
+#define FAST_WIRE 2u
 
 uint32_t FMRX_SysMHz(void)
 {
@@ -551,20 +556,20 @@ static void clock_fast(void)
 	 * and FM ran with about 35% left for the main loop. Stock runs FM at 120 MHz, with no RDS. */
 	clock_set((s_old_div & ~(7u << 8 | 7u << 12)) | 3u << 8, (s_old_con2 & ~0x3Fu) | 3u | 1u << 2,
 	          (s_old_sfc_con & ~(0xFu << 20)) | SFC_FAST_RDLY << 20, SFC_FAST_BAUD);
-	s_fast = true;
+	s_fast |= 1u;
 }
 
 static void clock_back(void)
 {
-	if (!s_fast)
+	if (!(s_fast & 1u))
 		return;
 	clock_set(s_old_div, s_old_con2, s_old_sfc_con, s_old_sfc_baud);
-	s_fast = false;
+	s_fast &= (uint8_t)~1u;
 }
 
-void FMRX_ClockFast(void) { if (!s_fast) clock_fast(); }
-bool FMRX_ClockIsFast(void) { return s_fast; }
-void FMRX_ClockBack(void) { clock_back(); }
+void FMRX_ClockFast(void) { if (!(s_fast & 1u)) clock_fast(); }
+bool FMRX_ClockIsFast(void) { return s_fast & 1u; }
+void FMRX_ClockBack(void) { if (!(s_fast & FAST_WIRE)) clock_back(); }   /* Bluetooth goes off under a decoder: it keeps the clock */
 
 /* The real FM interrupt period, with the interrupt off: wait for its pending flag (HF_CON1 bit 7, seen set in the
  * log), clear it as JieLi's interrupt does (|= 0x40), 9 times; also counts the half-buffer bit's toggles between
@@ -708,6 +713,7 @@ __attribute__((unused)) static IRQ_HANDLER void fm_isr_ours(void)
 }
 
 static FmrxTap_t volatile s_tap;         /* an app that has the raw samples instead of the demodulator (FMRX_Tap) */
+static FmrxMirror_t volatile s_mirror;   /* an app that gets a copy of the sound (FMRX_Mirror) */
 
 /* The FM interrupt we run: fmhw_isr's steps (as fm_isr_ours above, without the logging), with RDS first. RDS needs
  * the raw FM samples before fm_dem: read after it (from fm_sample_output_handler) the pilot loop never locked on
@@ -725,16 +731,23 @@ __attribute__((section(".ramfunc.fm"))) static IRQ_HANDLER void fm_isr_rds(void)
 		in = *(volatile uint32_t *)(uintptr_t)(s_fi_base + 24u) + ((~hf << 6) & 0x800u);
 		if (s_tap) {                         /* an app has the samples: it makes the sound too */
 			s_tap((const volatile int32_t *)(uintptr_t)in, 512u, (int16_t *)(uintptr_t)s_fi_out);
+			if (s_mirror)
+				s_mirror(FMRX_MIRROR_FM, (const int16_t *)(uintptr_t)s_fi_out, 32u);
 			fm_sample_output_handler((int16_t *)(uintptr_t)s_fi_out, 128);
 			return;
 		}
-		RDS_FeBlock((const volatile int32_t *)(uintptr_t)in, 512u);
+		if (!s_mirror)                       /* an app that streams the sound needs the time more than the station's name */
+			RDS_FeBlock((const volatile int32_t *)(uintptr_t)in, 512u);
+		FMWEAK_In((int32_t *)(uintptr_t)in);
 		fm_dem((void *)(uintptr_t)in, (void *)(uintptr_t)st, (void *)(uintptr_t)s_fi_out);
+		FMWEAK_Out((int16_t *)(uintptr_t)s_fi_out);
 	}
 	if (*(volatile uint8_t *)(uintptr_t)(s_fi_base + 28u) == 0) {
 		for (uint32_t i = 0; i < 128u; i++)
 			((volatile uint8_t *)(uintptr_t)s_fi_out)[i] = 0;
 	}
+	if (s_mirror)
+		s_mirror(FMRX_MIRROR_FM, (const int16_t *)(uintptr_t)s_fi_out, 32u);
 	fm_sample_output_handler((int16_t *)(uintptr_t)s_fi_out, 128);
 }
 
@@ -1088,6 +1101,8 @@ bool FMRX_Open(uint32_t khz, uint32_t mode)
 		FMRX_Close();                    /* the FM radio takes the DAC from the beeps */
 	if (s_open)
 		return true;
+	if (mode != FMRX_DAC && RADIO_IsOff())   /* safe mode: no FM radio (the beeps' DAC is not one) */
+		return false;
 	gFmCrumb.magic = FMRX_CRUMB_MAGIC;
 	gFmCrumb.irqs = gFmCrumb.exc = gFmCrumb.exc_pc = gFmCrumb.exc_rets = gFmCrumb.glue = 0;
 	gFmCrumb.mode = mode;
@@ -1194,6 +1209,7 @@ bool FMRX_Open(uint32_t khz, uint32_t mode)
 }
 
 void FMRX_Tap(FmrxTap_t f) { s_tap = f; }
+void FMRX_Mirror(FmrxMirror_t f) { s_mirror = f; }
 
 void FMRX_Close(void)
 {
@@ -1216,9 +1232,13 @@ void FMRX_Close(void)
 	if (s_beep)
 		IO_Amp(AUDIO_BEEP, false);
 	s_beep = false;
-	clock_back();
+	if (!bt_on())                        /* Bluetooth needs the fast clock: at 48 MHz its links drop and no new one comes up */
+		clock_back();
 	FMGLUE_HeapReset();
 	s_st.step = 0;
+	if (bt_on())
+		IRQ_GlobalOn();                  /* off since above: left off, Bluetooth hears nothing from here on */
+	WIRE_Irq();                          /* the radio asleep with an app's mode on: its wire goes on */
 	crumb(0);                            /* closed cleanly */
 }
 
@@ -1247,6 +1267,8 @@ static void beep_fill(void)
 	int16_t b[32];
 
 	while ((DAC_SWN & 0xFFFFu) >= 32u) {
+		bool tone = s_bleft != 0u;
+
 		for (unsigned i = 0; i < 32u; i++) {
 			if (s_bleft) {
 				b[i] = s_bstep2 ? (int16_t)((BEEP_SIN[s_bph >> 27] + BEEP_SIN[s_bph2 >> 27]) / 2) : BEEP_SIN[s_bph >> 27];
@@ -1256,6 +1278,8 @@ static void beep_fill(void)
 			} else
 				b[i] = 0;
 		}
+		if (tone && s_mirror)
+			s_mirror(FMRX_MIRROR_BEEP, b, 32u);
 		dac_put(b, 32);
 	}
 }
@@ -1271,6 +1295,9 @@ bool FMRX_BeepPrepare(void)
 	s_bms = 0;
 	IO_Amp(AUDIO_FM, false);             /* the amp only while a beep plays */
 	beep_fill();
+	WIRE_Irq();
+	if (s_fast & FAST_WIRE)              /* closed and opened again while an app decodes */
+		FMRX_ClockFast();
 	return true;
 }
 
@@ -1280,6 +1307,35 @@ void FMRX_BeepOff(void)
 {
 	if (s_open && s_beep && !bt_on())
 		FMRX_Close();
+}
+
+/* An app's WIRE_Start and WIRE_Stop (module/modules.def). What it reads there is a digital voice to decode and make into
+ * sound, more than 48 MHz can do: with Bluetooth off the DMR app never caught up with the samples and the watchdog restarted
+ * the radio (issue 186; one NRF radio, 2026-12-25), so the clock is the fast one meanwhile, as with Bluetooth on. The timers count
+ * the crystal: uptime ran right at both. The DAC opens first: its trim ends at 48 MHz only, and opening it without
+ * Bluetooth puts every interrupt off, the wire's too. */
+bool APP_WireStart(WireTap_t tap)
+{
+	if (WIRE_On() || !tap)
+		return false;
+	if (FMRX_BeepPrepare()) {
+		s_fast |= FAST_WIRE;
+		FMRX_ClockFast();
+	}
+	if (WIRE_Start(tap))
+		return true;
+	APP_WireStop();
+	return false;
+}
+
+void APP_WireStop(void)
+{
+	WIRE_Stop();
+	if (!(s_fast & FAST_WIRE))
+		return;
+	s_fast &= (uint8_t)~FAST_WIRE;
+	if (!bt_on() && (!s_open || s_beep))
+		clock_back();
 }
 
 /* An app's sound at 8 kHz (fmrx.h), six times over into the 48 kHz DAC, a straight line between two samples */
@@ -1354,12 +1410,18 @@ void FMRX_BeepCancel(void)
 bool FMRX_Beeping(void) { return s_beep && s_bms; }
 
 
+/* The main loop (FMRX_BeepTick) and the wire's interrupt both pump. The interrupt must not come between the ring's test
+ * and s_pout++, or between dac_put's reading of the DAC's pointer and its commit, so one that finds the main loop inside
+ * leaves it to it. In .ram2 (.bss is full): FMRX_PcmStart clears it. */
+static volatile bool s_pumping __attribute__((section(".ram2.pcm")));
+
 __attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
 {
 	int16_t b[48];
 
-	if (!s_pcm_on || !s_open || !s_beep)
+	if (!s_pcm_on || !s_open || !s_beep || s_pumping)
 		return;
+	s_pumping = true;
 	while ((DAC_SWN & 0xFFFFu) >= 48u) {
 		for (unsigned k = 0; k < 8u; k++) {          /* 8 samples in, 48 out */
 			int32_t a = s_pprev, z = s_pin != s_pout ? s_pcm[s_pout++ & (PCM_LEN - 1u)] : 0;
@@ -1369,6 +1431,7 @@ __attribute__((section(".ramfunc.fm"))) void FMRX_PcmPump(void)
 		}
 		dac_put(b, 48);
 	}
+	s_pumping = false;
 }
 
 bool FMRX_PcmStart(void)
@@ -1380,6 +1443,7 @@ bool FMRX_PcmStart(void)
 	s_pin = s_pout = 0;
 	s_pprev = 0;
 	s_bleft = 0;
+	s_pumping = false;
 	s_pcm_on = true;
 	gWireAfter = FMRX_PcmPump;           /* fed from the wire's interrupt too, while that runs */
 	IO_Amp(AUDIO_PCM, true);
@@ -1443,7 +1507,24 @@ bool FMRX_Tune(uint32_t khz)
 		return false;
 	bool found = fm_inside_freq_set(khz) != 0;
 
+	FMWEAK_Reset();
 	RDS_Reset(0);                        /* a new station: decode from scratch */
+	return found;
+}
+
+/* The library tells a station from noise only while it is told that a scan is running (get_fm_scan_status, fm_glue.c): it
+ * then compares with the channels probed before, from the scan's origin. An origin of 0 goes on with the scan. */
+bool FMRX_Seek(uint32_t khz, uint32_t origin)
+{
+	if (!s_open || !(s_mode & FMRX_RX) || khz < FMRX_MIN_KHZ || khz > FMRX_MAX_KHZ)
+		return false;
+	if (origin)
+		save_scan_freq_org(origin);
+	FMGLUE_ScanStatus(true);
+	bool found = fm_inside_freq_set(khz) != 0;
+	FMGLUE_ScanStatus(false);
+	FMWEAK_Reset();
+	RDS_Reset(0);
 	return found;
 }
 

@@ -1,5 +1,7 @@
 # Display choices
 
+**Historical fork notes.** Since the 2026-12-28 integration, use [NAME-FREQUENCY.md](NAME-FREQUENCY.md) and [CHANNEL-NAMES.md](CHANNEL-NAMES.md). The UI+ fonts are built in upstream; `ENABLE_UI_PLUS_FONT` is retired. Display-mode storage now uses upstream's compatible private record, not stock display value 3.
+
 Initial UI-plus working state on branch `UI-plus-main`. Enable the optional fonts with `ENABLE_UI_PLUS_FONT=1`
 to reproduce these host-rendered previews:
 

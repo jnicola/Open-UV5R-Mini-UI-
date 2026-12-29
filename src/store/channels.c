@@ -71,7 +71,6 @@ bool CHANNEL_Load(uint16_t n, Channel_t *ch)
 	return CHANNEL_Decode(rec, ch);
 }
 
-
 /* Bind a suffix to its RX frequency and exact stock name. A legacy programmer changing either makes it stale.
  * CRC32 includes the suffix itself and a format-specific seed; invalid/partial records fall back to 12 chars. */
 #if CHANNEL_NAMES16
@@ -101,7 +100,6 @@ static bool name_tail(uint16_t n, const uint8_t rec[32], uint8_t tail[8])
 	return tail[0] && tail[4] == (uint8_t)crc && tail[5] == (uint8_t)(crc >> 8)
 	       && tail[6] == (uint8_t)(crc >> 16) && tail[7] == (uint8_t)(crc >> 24);
 }
-
 #endif
 
 bool CHANNEL_LoadName(uint16_t n, char name[CHANNEL_NAME_MAX + 1u])
@@ -113,7 +111,6 @@ bool CHANNEL_LoadName(uint16_t n, char name[CHANNEL_NAME_MAX + 1u])
 	EXTFLASH_Read(32u * n, rec, 32);
 	if (!CHANNEL_Decode(rec, &ch)) return false;
 	for (unsigned i = 0; i < 13; i++) name[i] = ch.name[i];
-
 #if CHANNEL_NAMES16
 	uint8_t tail[8];
 	if (name_tail(n, rec, tail)) {
@@ -207,7 +204,6 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 	unsigned i;
 
 	if ((a & 31u) || (a >= CHANNEL_COUNT * CHANNEL_SIZE && (a < STORE_LO || a >= STORE_HI)
-
 #if CHANNEL_NAMES16
 	    && (a < CHANNEL_NAMES_ADDR || a >= CHANNEL_NAMES_END)
 #endif
@@ -224,7 +220,11 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 		EXTFLASH_Read(base, s_sec, sizeof s_sec);
 		for (i = 0; i < CHANNEL_SIZE; i++)
 			s_sec[a - base + i] = rec[i];
-		if (EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec))
+		/* From the erase to the end of the program the only copy of these records is s_sec in RAM: a power cut here
+		 * loses them. No sector is set aside for a spare copy (driver/extflash_map.h). A failed erase or program
+		 * (which reads back) is tried once more from s_sec. */
+		if ((EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec))
+		    && (EXTFLASH_Erase4K(base) || EXTFLASH_Program(base, s_sec, sizeof s_sec)))
 			return -1;
 	}
 	EXTFLASH_Read(a, back, sizeof back);
@@ -233,7 +233,6 @@ int STORE_Put(uint32_t a, const uint8_t rec[CHANNEL_SIZE])
 			return -1;
 	return 0;
 }
-
 
 #if CHANNEL_NAMES16
 static int save_tail(uint16_t n, const uint8_t rec[32], const uint8_t tail[4])
@@ -249,7 +248,6 @@ static int save_tail(uint16_t n, const uint8_t rec[32], const uint8_t tail[4])
 	}
 	return STORE_Put(base, group);
 }
-
 #endif
 
 int CHANNEL_Rename(uint16_t n, const char *name)
@@ -268,7 +266,6 @@ int CHANNEL_Rename(uint16_t n, const char *name)
 	while (len && name[len - 1] == ' ') len--;
 	EXTFLASH_Read(32u * n, rec, 32);
 	if (!CHANNEL_Decode(rec, &ch)) return -1;
-
 #if CHANNEL_NAMES16
 	bool had_tail = name_tail(n, rec, previous);
 #endif
@@ -304,7 +301,6 @@ int CHANNEL_Save(uint16_t n, const Channel_t *ch)
 			if (name_crc(old, tail) != name_crc(rec, tail) && save_tail(n, rec, tail)) return -1;
 		}
 	}
-
 #endif
 	return STORE_Put((uint32_t)n * CHANNEL_SIZE, rec);
 }
@@ -317,16 +313,14 @@ int CHANNEL_Delete(uint16_t n)
 #endif
 
 	if (n >= CHANNEL_COUNT) return -1;
-	EXTFLASH_Read(32u * n, rec, 32);
-
 #if CHANNEL_NAMES16
+	EXTFLASH_Read(32u * n, rec, 32);
 	bool had_tail = name_tail(n, rec, previous);
 #endif
 	for (unsigned i = 0; i < CHANNEL_SIZE; i++)
 		rec[i] = 0xFF;                                       /* empty, as stock and CHIRP leave it */
 #if CHANNEL_NAMES16
 	if (had_tail && save_tail(n, rec, tail)) return -1;
-
 #endif
 	return STORE_Put((uint32_t)n * CHANNEL_SIZE, rec);
 }

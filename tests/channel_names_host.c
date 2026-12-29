@@ -44,7 +44,8 @@ int main(void) {
  fail_write=1;assert(CHANNEL_Rename(0,"CHANGED NAME XYZ"));fail_write=0;expect(0,"ABCDEFGHIJKLMNOP");
  assert(!CHANNEL_Delete(0)); assert(!CHANNEL_Save(0,&c));expect(0,"TWELVE CHARS");expect(1,"LONG CHANNEL ABC");
  assert(!CHANNEL_Rename(0,"ABCDEFGHIJKLMNOP"));
- FILE *f=fopen("build/channel-name-vector.bin","wb");assert(f);fwrite(flash,1,32,f);fwrite(flash+CHANNEL_NAMES_ADDR,1,8,f);fclose(f);
+ const unsigned char vector[40] = {0x00, 0x20, 0x65, 0x14, 0x00, 0x20, 0x65, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x03, 0x59, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0xa8, 0x68, 0x5f, 0x08};
+ assert(!memcmp(flash,vector,32) && !memcmp(flash+CHANNEL_NAMES_ADDR,vector+32,8));
  /* Interrupt an erase/rewrite at every byte of its first record and the sector boundaries.
   * The prefix survives; CRC-invalid suffixes fall back. Other suffixes may be lost: not atomic. */
  unsigned char snapshot[8192];memcpy(snapshot,flash+CHANNEL_NAMES_ADDR,sizeof snapshot);

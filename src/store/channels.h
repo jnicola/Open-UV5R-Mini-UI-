@@ -31,7 +31,7 @@
 #else
 #define CHANNEL_NAME_MAX 12u
 #endif
-/* UI+ suffixes: 999 eight-byte records (four ASCII bytes + CRC32), in previously blank flash. */
+/* Optional suffixes: 999 eight-byte records (four ASCII bytes + CRC32), in previously blank flash. */
 #define CHANNEL_NAMES_ADDR EXTFLASH_NAMES_LO
 #define CHANNEL_NAMES_END  EXTFLASH_NAMES_HI
 _Static_assert(CHANNEL_COUNT * 8u <= CHANNEL_NAMES_END - CHANNEL_NAMES_ADDR, "channel suffix allocation");
@@ -51,7 +51,7 @@ typedef struct {
 bool CHANNEL_Decode(const uint8_t rec[CHANNEL_SIZE], Channel_t *ch);
 /* Read and decode slot n (0-based) from the external flash. */
 bool CHANNEL_Load(uint16_t n, Channel_t *ch);
-/* Full UI+ name, without changing the 36-byte Channel_t app ABI. */
+/* Full channel name, without changing the 36-byte Channel_t app ABI. */
 bool CHANNEL_LoadName(uint16_t n, char name[CHANNEL_NAME_MAX + 1u]);
 /* Check whether slot n has a valid RX frequency by reading only its first four bytes. */
 bool CHANNEL_Filled(uint16_t n);
@@ -61,6 +61,8 @@ int  CHANNEL_Next(int n, int dir);
 void CHANNEL_Encode(uint8_t rec[CHANNEL_SIZE], const Channel_t *ch, const uint8_t old[CHANNEL_SIZE]);
 #define STORE_LO 0xA800u                 /* our part of the external flash's block at 0xA000 (STORE_Put) */
 #define STORE_HI 0xB000u
+/* its records so far: 0 the radio's name, 1-7 AES TEXT, 8 MODE_REC and 9 BATT_REC (app.c), 10 app/home.c, 16-18: */
+#define STORE_PRESETS (STORE_LO + 16u * CHANNEL_SIZE)    /* FM RADIO's nine presets (app/fmradio.c) */
 #if SETTINGS_ENABLE_SAVE
 /* Write slot n (0-based) / make it empty, then read it back. 0 = done, -1 = failed.
  * Stock records stay at 0x0000-0x7CFF; long names also use CHANNEL_NAMES_ADDR..END. */
