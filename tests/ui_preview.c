@@ -76,6 +76,11 @@ uint32_t gAppsUptimeMs = 400000u, gAppsTune;
 int      gAppsChannel;
 static uint32_t listening;
 void     RADIO_ProbeBegin(void) {}
+/* the chip as WEATHER asks it: its squelch hears a signal, so the bar is drawn as open */
+uint16_t BK4819_ReadRegister(uint8_t r) { return r == 0x0C ? 0x0002u : 0; }
+void     BK4819_WriteRegister(uint8_t r, uint16_t v) { (void)r; (void)v; }
+void     RADIO_Apply(void) {}
+const void *SYS_Feature(uint16_t id, uint16_t rev) { (void)id; (void)rev; return 0; }
 void     RADIO_ProbeEnd(void) {}
 void     RADIO_ProbeListen(uint32_t f) { listening = f; }
 uint16_t RADIO_ProbeLevel(void) { return 150; }

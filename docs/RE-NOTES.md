@@ -1,5 +1,46 @@
 # Reverse-engineering notes (stock v0.27, `app.bin` at 0x01E00100)
 
+## Internal receive audio (2026-12-28)
+
+[cvhviz's Bandit measurements](https://github.com/cvhviz/Open-UV5R-Mini/blob/bandit-firmware/docs/RE-NOTES.md#L412)
+showed receiver noise on VOUTR on an NRF with the right DAC driver released. [RX AUDIO](RX-WIRE.md)
+lets the user select that point explicitly. A DC reading alone cannot identify a floating PC6 reliably: a tone of the BK4819 does (`src/app/rxinput.c`; 1000 Hz, as a
+20 Hz one missed a wire that read DMR on a user's radio).
+
+**The internal input is a first-order high-pass at 117 Hz.** One unmodified NRF radio, 2026-12-28, tones of the BK4819 (REG_48 0xB3BF,
+filters off), in converter steps: 20 Hz 13.8, 90 Hz 49.1, 300 Hz 75.6, 600 Hz 79.9, 1000 Hz 80.3, 1800 Hz 78.8, 2400 Hz 76.9, 3600 Hz 74.1,
+5000 Hz 58.0; silence 0.0. The same with Bluetooth on and off (on: about 10 samples filled in at each start). PC6 on a wired radio is flat
+from 20 to 1000 Hz at 128 steps. 4-level FSK needs the part that is lost. On a real P25 control channel the frame headers read were
+55 of 446 without and 361 of 442 with the high-pass undone in software (`bass()` in `src/driver/wire.c`), 290 of 333 with Bluetooth off.
+REG_48 at 0xB3B0, the level the apps use on the wire, read under half of them.
+
+`WIRE_StartRx` shares the 24 kHz timer and sample format with PC6 (ADC 11). For INTERNAL,
+`FMRX_RxTap` borrows the DAC opened for key beeps, cancels the beep, saves and clears DAA_CON1 bits
+21 and 25 and selects VOUTR via ADC 15. The emulator shows ADA_CON3[30:24] = 0x71 and 0x73 after
+release. Stop restores the saved driver bits. An occupied DAC refuses the request. PCM and FM must
+wait until release. RX AUDIO uses bits 5 and 6 of MODE_REC byte 29 (0 AUTO, 1 INTERNAL, 2 WIRE), covered by the complement in byte 30
+and the D tag. Older records select AUTO. Bits 0 and 1 still store NAME + FREQ.
+
+`SYS_FEATURE_RX_AUDIO` keeps the prototype ID 0xD519; revision 2 added `open`. `APP_RxStart` uses PC6 on
+systems without the feature. During a capture, `APP_RxInternal` reports the active input.
+The old `WIRE_Start` entry point stays on PC6 for decoders that use the DAC for speech.
+Both app entry points use the same decoder clock in `fmrx.c` (issue #186). With Bluetooth off,
+`tests/sstv_rx_emu.mjs --decoders` checks the clock registers for 160 MHz while decoding and
+48 MHz after EXIT or a return to FM. The emulator cannot measure real-time decoder load.
+
+Earlier prototypes on unmodified NRFB HW V1.7 radios gave these results.
+
+- On a UV-5R Mini, SSTV 1.2 with INTERNAL selected delivered all 99 scaled PD120 rows over Bluetooth
+  and an end frame without a loss flag.
+- A UV-5R Mini and a GT-5R Mini running DMR 1.10 displayed the expected source, TG9, CC1 and slot 1
+  for one 900 ms direct-mode test with a silent payload. Both counted five syncs and lost samples.
+  Shorter tests were inconsistent. One earlier GT test ended with an unexplained restart.
+
+The current branches still need the [radio checks](../testing.md#rx-audio). For the PC, point
+`UV5R_APPS` at the companion apps and run `python tests/analog_host.py --sstv <path-to-sstv>`,
+`python tests/voice_app_host.py --rx-audio` and `node tests/sstv_rx_emu.mjs --decoders --lcd`.
+The last test needs a debug build and the web toolchain. Generated samples bypass the analog circuit.
+
 ## Display-mode presentation (2026-12-21)
 
 SHOW A/B AS reorder the menu indices only: NAME, CH #, FREQ, NAME + FREQ.
@@ -903,6 +944,7 @@ against V0.27 after the init). NRFB writes V0.04's, NRF keeps V0.27's:
 
 | Reg | NRFB (V0.04) | NRF (V0.27) | Where in ours |
 | --- | --- | --- | --- |
+| `0C` `65` `67` | the end of a station, measured (one NRF radio, 2026-12-28, `tests/tail_app.c`): a steady -90 dBm station left in one step, read every 2 ms | level (`67`) and FM noise (`65`, 16 before) both change within 4 ms, the noise to 66-71, then 55-66 on an empty channel; the squelch bit (`0C` bit 1) closes after 56 ms with `4E` = `0x6F08`, as the radio has it, and after 10, 22, 36, 50 ms with bits 9-10 of `4E` at 0 to 3 | `tail_cut` in `radio.c` mutes on the noise after 20 ms; `4E` is left alone |
 | `4F` | at every receive set-up, after `REG_78`, by band (below) | `0x3732` from the init, never rewritten (V0.27 stock writes `0x3231`, `0x3635`, `0x3837` by band) | `BK4819_RxBand`, from `squelch_levels` in `radio.c` |
 | `47` | `0x6042` \| type << 8 | `0x6040` \| type << 8 | `BK4819_SetAF` |
 | `43` narrow | `0x4008` (wide `0x3028` on both) | `0x4048` | `BK4819_SetFilterBandwidth` |

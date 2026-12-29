@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: the feature tables and SYS_Feature. See module/feature.h. */
 #include "module/feature.h"
+#include "driver/wire.h"
 #if INPUT_ENABLE
 #include "app/input.h"
 #endif
@@ -178,6 +179,7 @@ static const struct {
 	{ SYS_FEATURE_MEMORY, &MEMORY_FEATURE },
 	{ SYS_FEATURE_ZONE, &ZONE_FEATURE },
 	{ SYS_FEATURE_THEME, &THEME_FEATURE },
+	{ SYS_FEATURE_RX_AUDIO, &RX_AUDIO_FEATURE },
 #if MON_ENABLE
 	{ SYS_FEATURE_MENU, &MENU_FEATURE },
 #endif

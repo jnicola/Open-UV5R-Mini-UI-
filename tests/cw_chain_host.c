@@ -50,6 +50,7 @@ static int gain_db(uint16_t r)           /* as the chip's gain bits are describe
 }
 static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
 uint16_t BK4819_GetRSSI(void) { return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
+uint8_t BK4819_GetNoise(void) { return 0; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */

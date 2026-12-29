@@ -3,6 +3,7 @@ import { NAMES, EXPERIMENTAL, pageDefault, isApp, firstSentence, renderSwitches 
 import { KINDS, sha256, prepareImage, needsRescueWarning, RESCUE_WARNING, ufwcheck, applyPatch, checkImage } from './lib/ufw.js';
 import { PROG_BAUD, writePicture, readPicture, pictureFrom, drawRgb565, BLANK_PICTURE } from './lib/radio.js';
 import { buildFirmware, prefetchToolchain } from './lib/build.js';
+import { countInstall } from './lib/installs.js';
 import { fetchStock, fetchPatch, SOURCES } from './lib/fetchstock.js';
 import { loadIndex, loadVersion, defaultSha, buildName } from './lib/versions.js';
 import { cfgCode } from './lib/cfg.js';
@@ -541,6 +542,7 @@ async function startFlash(recovery, retry = null) {
     });
     log((ok ? 'OK: ' : 'NOT DONE: ') + text);
     failedVerification = fullVerificationFailure;
+    if (ok && state.source !== 'stock') countInstall('flash', state.variant);
     if (recovery || failedVerification) state.trace.push(text);
     last = [(ok ? 'OK: ' : 'NOT DONE: ') + text, ok ? 'good' : 'bad'];
   } catch (e) {

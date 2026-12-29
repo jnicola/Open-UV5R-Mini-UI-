@@ -216,6 +216,17 @@ seconds at DISCOVER first: the FiiO asks for the radio's service record with a 4
 with 80 bytes, and the FiiO dropped that and waited 30 seconds. The answer now keeps to both and continues (SDP continuation state);
 picking the FiiO then reached STREAMING in 3.4 seconds (seen by the assistant).
 
+## A speaker that pairs before the link is ready (2026-12-28)
+
+A speaker (BTS220) stayed at CONNECTING. The trace (`gCtlTrace`) of an NRF radio without the wire showed:
+
+| What | Finding and change |
+| --- | --- |
+| Security mode 3 | The speaker asks for pairing (SSP, then the PIN way) before the link's set-up is complete. `btc.c` answered only once the link was reported, so it refused, and the speaker hung up. It now answers the device it called (AUDIO LINK 2.2). After that the PIN pairing went through and the speaker checked our key |
+| Check after a PIN pairing | The speaker then waits for our check of it. `bt_ctl.c` did that after SSP only; it now does it after both, in the transaction of the side that started. **Not yet tried on a radio** |
+| Encryption asked by the slave | As the master the radio now goes on with the key size and the start. Not yet tried on a radio |
+| Calling again | The app called again after 8 s, into the middle of a pairing. A pairing event now starts that time anew, and a new device that does not connect after 5 calls is shown as NOT PAIRED |
+
 ## An ESP32 as a test sink (2026-12-23)
 
 An ESP32 (Bluedroid, the stack Android phones use) with a PlatformIO/ESP-IDF build of the A2DP sink example stood in for a phone and

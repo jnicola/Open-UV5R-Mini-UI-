@@ -352,6 +352,13 @@ static void adc_show(uint32_t id)
 	}
 }
 
+/* Called under IRQ_Save. Channel 15, audio block 1, signal 1 = VOUTR.
+ * The unused block index deselects all internal sources on release. */
+void FMGLUE_RxMux(bool enable)
+{
+	adc_mux(enable ? 0x11000Fu : 0xF0000u);
+}
+
 uint32_t adc_sample(uint32_t ch)
 {
 	uint32_t con = 0x6u | 0xF000u | 1u << 3 | 1u << 6 | (ch & 0xFu) << 8;   /* clock /96, start delay, no irq */

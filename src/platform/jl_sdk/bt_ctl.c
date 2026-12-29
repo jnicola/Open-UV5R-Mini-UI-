@@ -765,7 +765,7 @@ static struct {
 	uint8_t  rb[16];                     /* our half of the combination key (we started the pairing) */
 	uint8_t  menc;                       /* we are the master and start encryption: 1 mode sent, 2 key size sent, 3 start sent */
 	bool     aco_m;                      /* the ACO comes from our check of the master (it is the claimant there) */
-	bool     mutual;                     /* secure simple pairing finished: after the master's authentication we authenticate it too */
+	bool     mutual;                     /* a pairing the other side started is finished: after the master's authentication we authenticate it too */
 } sec;
 
 static void sec_reset(void)
@@ -790,7 +790,7 @@ static void send_enc_change(uint8_t status, uint8_t on)
 	host_event(0x08, e, 4);
 }
 
-static void start_our_auth(void);
+static void start_our_auth_tid(uint8_t tid);
 
 static void answer_au_rand(void)
 {
@@ -804,17 +804,20 @@ static void answer_au_rand(void)
 	sec.au_wait_key = false;
 	if (sec.mutual) {
 		sec.mutual = false;
-		start_our_auth();                /* the initiator was authenticated by us after pairing too (mutual authentication) */
+		start_our_auth_tid(sec.au_tid);  /* the initiator is checked too after a pairing, in its own transaction: as a new one of ours a phone
+		                                  * does not finish the pairing */
 	}
 }
 
-static void start_our_auth(void)
+static void start_our_auth_tid(uint8_t tid)
 {
 	BTCTL_Random(sec.out_rand, 16);
 	sec.out = true;
 	sec.out_wait_key = false;
-	lmp_send(11, cn.master ? 0 : 1, sec.out_rand, 16);
+	lmp_send(11, tid, sec.out_rand, 16);
 }
+
+static void start_our_auth(void) { start_our_auth_tid(cn.master ? 0 : 1); }
 
 void BTCTL_CmdTrace(uint16_t op) { trace(0x73, (uint8_t)op, (uint8_t)(op >> 8), 0, 0, 0, 0); }
 
@@ -909,6 +912,10 @@ void BTCTL_AuthRequested(void)
 
 void BTCTL_SetEncryption(uint8_t on)
 {
+	if (on && cn.master && sec.menc) {   /* it is being switched on already, for the slave */
+		sec.enc_ev = true;
+		return;
+	}
 	if (on && cn.master && !sec.enc_on && sec.have_key) {
 		uint8_t m = 1;
 
@@ -988,6 +995,7 @@ static void sec_rx(uint8_t op, uint8_t tid, const uint8_t *d, uint8_t n)
 			e[i] = cn.r.addr[i];
 		for (int i = 0; i < 16; i++)
 			e[6 + i] = sec.key[i];
+		sec.mutual = true;               /* a speaker (security mode 3, PIN 0000) checks us and then waits for our check of it */
 		e[22] = 0;                       /* a combination key */
 		host_event(0x18, e, 23);
 		break;
@@ -1027,6 +1035,12 @@ static void sec_rx(uint8_t op, uint8_t tid, const uint8_t *d, uint8_t n)
 		break;
 	case 15: case 16:                    /* encryption mode, key size: we take what the master asks (16 bytes of key) */
 		lmp_accepted(tid, op);
+		if (op == 15u && cn.master && tid == 1u && n >= 2u && d[1] && !sec.enc_on && !sec.menc && sec.have_key) {
+			uint8_t sz = 16;             /* the slave wants encryption: the master goes on with the key size, then the start */
+
+			sec.menc = 2;
+			lmp_send(16, 0, &sz, 1);
+		}
 		break;
 	case 17: {                           /* start encryption: the key from the link key, EN_RAND and the ACO */
 		uint8_t kc[16];

@@ -53,6 +53,7 @@ void RADIO_ProbeListen(uint32_t f) { if (f) tuned = f; }
 static int here(void) { for (unsigned i = 0; i < nsig; i++) if (sig[i].f == tuned) return (int)i; return -1; }
 uint16_t BK4819_ReadRegister(uint8_t r) { if (r == 0x67) return here() >= 0 ? 160 : 40; return regs[r & 127]; }
 void BK4819_WriteRegister(uint8_t r, uint16_t v) { regs[r & 127] = v; }
+bool AUDIO_On(void) { return false; }
 bool WIRE_On(void) { return true; }
 RadioState_t RADIO_State(void) { return RADIO_RX; }
 const void *SYS_Feature(uint16_t id, uint16_t rev) { (void)id; (void)rev; return 0; }

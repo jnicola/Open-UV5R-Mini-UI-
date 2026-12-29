@@ -2,7 +2,7 @@
  * asks for it ("!audio 1", app/monitor.c). Sean, 2026-12-03: "send audio picked up from wire i added as a stream over bt to my
  * phone ... and when a digital mode is active it sends only the voice frames ... but also send analog audio frames too".
  *
- *   analog   the receive-audio wire (driver/wire.h, 24 kHz), on the main screen while the squelch is open and no mode of an app
+ *   analog   RX AUDIO (internal or PC6, 24 kHz), on the main screen while the squelch is open and no mode of an app
  *            runs: the wire is ours only then, an app or a mode that wants it gets it (AUDIO_Release)
  *   digital  the voice a mode app decodes and plays (FMRX_PcmPut, 8 kHz): only the voice, as only that is played
  *

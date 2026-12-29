@@ -248,6 +248,14 @@ button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 button.danger:disabled { opacity: .45; }
 .app-text { margin: .2rem 0 .3rem; font-size: .86rem; line-height: 1.4; }
 .app-meta { margin: 0 0 .5rem; font-size: .76rem; color: var(--muted); }
+.app-reports { display: flex; align-items: center; gap: .3rem; margin: 0 0 .5rem -.5rem; }
+.app-reports a { display: inline-flex; align-items: center; gap: .4rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .5rem; box-sizing: border-box;
+  color: var(--muted); font: 600 .95rem/1 var(--f-label); text-decoration: none; }
+.app-reports a:hover { color: var(--accent); }
+.app-reports svg { width: 1.35rem; height: 1.35rem; }
+.app-reports .down svg { transform: rotate(180deg) scaleX(-1); }
+.app-tags .app-issues { flex: none; display: inline-flex; align-items: center; gap: .2rem; margin-left: .2rem; }
+.app-tags .app-issues svg { width: .85rem; height: .85rem; }
 .app-acts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: auto; }   /* Open, Delete and Reinstall do not fit a phone in a row */
 .app-acts button, .app-acts .add { padding: .4rem .8rem; font-size: .84rem; }
 .badge { font: 600 .68rem/1.5 var(--f-label); letter-spacing: .06em; text-transform: uppercase; padding: 0 .4rem; border-radius: 3px;

@@ -15,9 +15,9 @@ After installation, read back the channels/full names/zones and picture, verify 
 
 ## Current preparation, 2026-12-28
 
-Upstream `682dbaa4de4bddced3b808679bb5eb8db9b4a962` (v1.0.28) is integrated into `UI-plus-main`. Upstream now supplies the UI+ fonts, NAME + FREQ, scan display and optional extended names. The obsolete `ENABLE_UI_PLUS_FONT` switch is no longer needed.
+Upstream `12175f9768bb759d25187a4949a44a6259af84e4` (current main after v1.0.28) is integrated into `UI-plus-main`. Upstream now supplies the UI+ fonts, NAME + FREQ, scan display and optional extended names. The obsolete `ENABLE_UI_PLUS_FONT` switch is no longer needed.
 
-Local artifacts: `build/catchup-20261228/`, build `n2dyl28-4e4a662b`, with names16, Bluetooth and debugging enabled and all other features at their defaults. Separate packages cover NRF stock V0.27 and NRFB stock V0.04. The NRFB package is not a V0.05 package.
+Local artifacts: `build/catchup-20261228-current/`, build `n2dyl28-b745abbc`, with names16, Bluetooth and debugging enabled and all other features at their defaults. Separate packages cover NRF stock V0.27 and NRFB stock V0.04. The NRFB package is not a V0.05 package.
 
 The included NEAR RPTRS 1.3 source bundle and compiled app use published repository commit `2633aebaf3956f4b7aef959f0fff5df33af2f901`. Local uncommitted 1.4 app work is preserved separately. Each future flash should recheck the published app revision.
 

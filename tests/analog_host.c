@@ -8,6 +8,11 @@
  */
 #include <stdio.h>
 #include <stdint.h>
+#include <assert.h>
+#include <math.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979
+#endif
 #include "driver/wire.h"
 
 static uint32_t raw_now;
@@ -35,6 +40,24 @@ void IRQ_Free(uint8_t n) { (void)n; }
 
 #include "../src/driver/wire.c"
 
+/* This test covers the sampler. sstv_rx_emu.mjs checks the decoder clock. */
+bool APP_WireStartRx(WireTap_t t) { return WIRE_StartRx(t); }
+
+static bool busy, leased;
+bool RXIN_Open(const char *n, bool v) { (void)n; return v; }
+static double heard[24000];
+static unsigned nheard;
+static void tap_keep(const int16_t *x, uint32_t n) { for (; n && nheard < 24000u; n--) heard[nheard++] = *x++; }
+
+bool FMRX_RxTap(bool enable)
+{
+	assert(enable != leased);
+	if (busy && enable)
+		return false;
+	leased = enable;
+	return true;
+}
+
 static int fails;
 static void ok(bool cond, const char *what)
 {
@@ -43,8 +66,9 @@ static void ok(bool cond, const char *what)
 		fails++;
 }
 
-static void sample(uint16_t adc)
+void sample(uint16_t adc)
 {
+	assert(((ADC_CON >> 8) & 15u) == (leased ? 15u : 11u));
 	ADC_RES = adc;
 	t1_irq();
 }
@@ -154,6 +178,77 @@ int main(void)
 	ok(WIRE_Start(tap), "the wire can start again after a stop");
 	WIRE_Stop();
 	ok(!WIRE_On(), "and stops again");
+
+	ok(gRxAudio == RX_AUDIO_AUTO && !RX_AUDIO_FEATURE.internal(), "AUTO by default, PC6 as long as nobody has looked for the wire");
+	gWireFound = WIRE_THERE;
+	ok(!RX_AUDIO_FEATURE.internal(), "AUTO with the wire: PC6");
+	gWireFound = WIRE_NONE;
+	ok(RX_AUDIO_FEATURE.internal(), "AUTO without it: the internal input");
+	gRxAudio = RX_AUDIO_WIRE;
+	ok(!RX_AUDIO_FEATURE.internal(), "WIRE by hand stays PC6");
+	/* a tone behind the capacitor's high-pass comes out as loud as a 1 kHz one */
+	gRxAudio = RX_AUDIO_INTERNAL;
+	double at1k = 0;
+	const double HZ[] = { 1000, 20, 50, 90, 300, 2400 };
+	for (unsigned k = 0; k < 6; k++) {
+		double a = exp(-2 * M_PI * 117 / 24000), px = 0, y = 0, c = 0, s = 0;
+		nheard = 0;
+		WIRE_StartRx(tap_keep);
+		for (unsigned i = 0; i < 24000u; i++) {
+			double x = 80 * sin(2 * M_PI * HZ[k] * i / 24000);
+			y = a * y + (x - px) * (1 + a) / 2;
+			px = x;
+			raw_now += SYSTEM_TicksPerSec() / 24000u;
+			sample((uint16_t)lrint(410 + y));
+		}
+		WIRE_Stop();
+		for (unsigned i = 12000; i < 24000u; i++) {
+			c += heard[i] * cos(2 * M_PI * HZ[k] * i / 24000);
+			s += heard[i] * sin(2 * M_PI * HZ[k] * i / 24000);
+		}
+		double amp = sqrt(c * c + s * s) / 6000 / 16;
+		if (!k)
+			at1k = amp;
+		printf("     internal, %4.0f Hz: %.1f steps of 80\n", HZ[k], amp);
+		ok(amp > 0.9 * at1k && amp < 1.1 * at1k && at1k > 72 && at1k < 88, "the high-pass is undone");
+	}
+	gRxAudio = RX_AUDIO_WIRE;
+	WIRE_Start(tap_keep);
+	nheard = 0;
+	for (unsigned i = 0; i < 64; i++)
+		sample((uint16_t)(400 + i));
+	WIRE_Stop();
+	ok(nheard >= 60 && heard[nheard - 1] - heard[nheard - 2] == 16, "PC6 is passed on as it is");
+	gRxAudio = RX_AUDIO_INTERNAL;
+	busy = true;
+	ok(!WIRE_StartRx(tap) && !WIRE_On() && !leased, "no takeover of a busy DAC");
+	busy = false;
+	ok(RX_AUDIO_FEATURE.internal() && RX_AUDIO_FEATURE.start(tap) && leased && (ADC_CON >> 8) == 15u, "internal uses channel 15");
+	gRxAudio = RX_AUDIO_WIRE;
+	ok(RX_AUDIO_FEATURE.internal(), "setting change applies only after capture stops");
+	gRxAudio = RX_AUDIO_INTERNAL;
+	ok(!WIRE_Start(tap) && !WIRE_StartRx(tap) && leased, "another user cannot take the running tap");
+	sample(402);
+	ok(WIRE_Pause(), "pause for the battery");
+	ADC_CON = 6u << 8;
+	WIRE_Resume(true);
+	ok((ADC_CON >> 8) == 15u, "return to channel 15 after battery polling");
+	WIRE_Stop();
+	ok(!leased && WIRE_Start(tap) && (ADC_CON >> 8) == 11u, "release DAC, legacy decoder stays on PC6");
+	ok(!RX_AUDIO_FEATURE.internal(), "active legacy stream reports PC6");
+	WIRE_Stop();
+	gRxAudio = RX_AUDIO_WIRE;
+	busy = true;
+	ok(!RX_AUDIO_FEATURE.internal() && RX_AUDIO_FEATURE.start(tap) && !leased && (ADC_CON >> 8) == 11u, "WIRE uses PC6 even with the DAC busy");
+	WIRE_Stop();
+	busy = false;
+	gRxAudio = RX_AUDIO_INTERNAL;
+	ok(WIRE_StartRx(tap) && leased, "return to INTERNAL after WIRE");
+	WIRE_Stop();
+#ifdef SSTV_HOST
+	extern void sstv_test(void);
+	sstv_test();
+#endif
 
 	printf(fails ? "FAIL: %d\n" : "all ok\n", fails);
 	return fails != 0;

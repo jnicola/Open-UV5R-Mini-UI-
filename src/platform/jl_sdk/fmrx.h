@@ -105,6 +105,7 @@ bool     FMRX_ClockIsFast(void);   /* true: the clock really is the fast one (cl
 void     FMRX_ClockBack(void);
 /* the receive wire for an app (driver/wire.h), with the fast clock while it runs */
 bool     APP_WireStart(WireTap_t tap);
+bool     APP_WireStartRx(WireTap_t tap);
 void     APP_WireStop(void);
 bool     FMRX_Open(uint32_t khz, uint32_t mode);   /* FMRX_DAC | FMRX_RX for the radio */
 void     FMRX_ToneFill(void);    /* DAC only: keep a 1 kHz test tone in the DAC buffer (call every tick) */
@@ -118,6 +119,9 @@ bool     FMRX_Tone2(uint16_t hz1, uint16_t hz2, uint16_t ms);   /* a sent tone h
 void     FMRX_BeepTick(uint16_t dt_ms);
 void     FMRX_BeepCancel(void);    /* the beep off now, the DAC stays open for the next one */
 bool     FMRX_Beeping(void);
+/* Lease the idle key-beep DAC for the receive sampler. Leave the analog bias on. */
+bool     FMRX_RxTap(bool enable);
+void     FMGLUE_RxMux(bool enable);
 /* An app's own sound, 8 000 samples a second (decoded digital voice): FMRX_PcmStart opens the DAC as for the beeps and turns the
  * amp on; FMRX_PcmPut queues samples (returns how many fitted: 512 at most are queued, 64 ms; keep the rest and put it in as FMRX_PcmQueued falls); FMRX_PcmStop ends it. The DAC is
  * fed from the main loop and, while the wire runs (driver/wire.h), from its interrupt, so the sound goes on while an app works.

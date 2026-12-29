@@ -65,6 +65,8 @@ static void squelch_levels(void);
 static bool     s_cut;
 static uint16_t s_sig_avg;                    /* the RSSI of what is being heard, 8ths */
 static uint8_t  s_gone;                       /* 10 ms steps it has looked gone (under the open level, the chip open: a dip) */
+static uint8_t  s_noise_avg;                   /* REG_65 of what is being heard */
+static uint8_t  s_noisy;                       /* 10 ms steps it has been noise alone */
 
 /* ------------------------------------------------------------------------------------------- bands
  * The stock app sorts a frequency into five bands (sub_01E3F682 / sub_01E3F6AA) and switches the front end by band
@@ -170,6 +172,8 @@ static void rx_squelch_reset(void)
 	s_cut = false;
 }
 
+bool gRadioNoSpeaker;
+
 static void audio(bool open)
 {
 	if (s_mute_ms || s_parked || s_off)
@@ -177,7 +181,7 @@ static void audio(bool open)
 	BK4819_SetAF(open && !s_cut ?
 		(s_overlay || gVfo.mod == MOD_USB ? BK4819_AF_BB2 : RADIO_IsAm() ? BK4819_AF_AM : BK4819_AF_FM) :
 		BK4819_AF_MUTE);
-	IO_Amp(AUDIO_RX, open);
+	IO_Amp(AUDIO_RX, open && !gRadioNoSpeaker);
 	IO_LedRx(open);
 }
 
@@ -767,33 +771,44 @@ static void beep_end(void)
  *
  * The level is compared with what has been heard, never with REG_78's open level: on a radio (2026-12-05) the RSSI
  * read a step or more under that level with a strong signal, and a 100 ms compare against it muted the whole signal.
- * The average is held while the audio is cut, so a station that comes back is heard at once. */
+ * The average is held while the audio is cut, so a station that comes back is heard at once.
+ *
+ * FM noise (REG_65) says it first. Measured on a radio (2026-12-28, a steady -90 dBm station left in one step, tests/tail_app.c):
+ * 16 with the station, 66 to 71 within 4 ms and 55 to 66 from then on; the level is down in 4 ms too, but the chip's squelch
+ * closes only after 56 ms. And where the empty channel's level is over the open level, the level alone never cut: the noise
+ * played until the squelch closed, over 200 ms. So noise that lasts 20 ms with the level down 4 dB is the end; and once the chip
+ * has closed, noise is the end whatever the level is. A loud voice can raise the noise too, but not lower the level. */
+#define TAIL_NOISE      50u              /* REG_4F's open level on NRF, 0x32 */
+#define TAIL_NOISE_STEP 10u              /* over what has been heard: a weak station is noisy all the time */
 #define TAIL_LOSS_TICKS 10u
 #define TAIL_WEAKER_TICKS 60u
 static void tail_cut(bool sq)
 {
-	uint8_t o, c;
-	bool drop, faded, cut;
+	uint8_t o, c, n = s_demod == D_FM ? BK4819_GetNoise() : 0;
+	bool drop, faded, cut, noisy = n >= TAIL_NOISE && n >= s_noise_avg + TAIL_NOISE_STEP;
 
 	sq_levels(&o, &c);
+	s_noisy = !noisy ? 0 : s_noisy < 255u ? (uint8_t)(s_noisy + 1u) : s_noisy;
+	if (sq && !noisy && !s_cut)
+		s_noise_avg = (uint8_t)((s_noise_avg * 7u + n + 4u) / 8u);
 	faded = s_demod == D_FM && s_rssi + 16u <= s_sig_avg / 8u;   /* 8 dB under what has been heard */
 	drop = faded && s_rssi < o;
 	if (sq) {                            /* the chip says a signal is there: a dip is not the station gone */
-		if (!s_cut)                      /* held while cut: the level a station has to come back to */
+		if (!s_cut && !noisy)            /* held while cut: the level a station has to come back to */
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 		s_gone = faded ? (s_gone < 255u ? (uint8_t)(s_gone + 1u) : s_gone) : 0;
 		if (s_gone >= TAIL_WEAKER_TICKS) {
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
 			s_gone = 0;
 		}
-		cut = s_gone >= TAIL_LOSS_TICKS;
+		cut = s_gone >= TAIL_LOSS_TICKS || (s_noisy >= 2u && s_rssi + 8u <= s_sig_avg / 8u);
 	} else {
-		if (s_rssi >= o && !drop) {      /* closed, but the level says a carrier is still there (a fade, not a tail) */
+		if (s_rssi >= o && !drop && !noisy) {   /* closed, but the level says a carrier is still there (a fade, not a tail) */
 			s_gone = 0;
 			s_sig_avg = s_sig_avg ? (uint16_t)(s_sig_avg - s_sig_avg / 8u + s_rssi) : (uint16_t)(s_rssi * 8u);
 		} else if (s_gone < 255u)
 			s_gone++;
-		cut = s_gone >= 3u;
+		cut = s_gone >= 3u || s_noisy >= 2u;
 	}
 	if (cut != s_cut) {
 		s_cut = cut;
@@ -857,6 +872,8 @@ void RADIO_Tick(void)
 			s_cut = false;
 			s_gone = 0;
 			s_sig_avg = (uint16_t)(s_rssi * 8u);
+			s_noise_avg = BK4819_GetNoise();
+			s_noisy = 0;
 			if (!s_beep_ms)
 				audio(true);
 		}

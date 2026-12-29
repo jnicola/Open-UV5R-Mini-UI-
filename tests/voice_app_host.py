@@ -3,7 +3,8 @@
 a ms whatever the app does, making a voice frame takes 9 ms (as on a radio at 160 MHz), the DAC plays 8 samples a ms out of its queue
 of 512, a turn of the main loop takes as long as said, and the squelch mutes the chip's audio now and then as the radio's does.
 Counted: the voice frames that reach the vocoder, those dropped, and how long the speaker ran dry in the middle of a call. P25 also
-follows a control channel's grants. python tests/voice_app_host.py"""
+follows a control channel's grants. python tests/voice_app_host.py
+Add --rx-audio with the companion DMR app to run the same call on INTERNAL."""
 import ctypes, os, subprocess, sys
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,14 +82,19 @@ void SYSTEM_DelayMs(uint32_t ms)                                        /* that 
 	T = t; gAppsUptimeMs = up;
 }
 void BK4819_WriteRegister(uint8_t r, uint16_t v) { regs[r & 127] = v; }
-bool WIRE_Start(WireTap_t t) { if (wtap) return false; wtap = t; return true; }
+EXPORT uint32_t use_internal = RX_PHONE, pc6, pcm, captures;
+static bool internal(void) { return true; }
+static bool sim_rx_open(const char *n, bool v) { (void)n; return v; }
+static bool sim_rx_start(WireTap_t t) { captures++; if (wtap || use_internal == 2) return false; wtap = t; return true; }
+bool WIRE_Start(WireTap_t t) { pc6++; if (wtap) return false; wtap = t; return true; }
 void WIRE_Stop(void) { wtap = 0; stops++; }
-bool WIRE_On(void) { return wtap != 0; }
+bool AUDIO_On(void) { return RX_PHONE; }
+EXPORT bool WIRE_On(void) { return wtap != 0; }
 uint32_t WIRE_Filled(void) { return 0; }
 uint32_t SYSTEM_Raw(void) { static uint32_t spin, was; if (was != T) { was = T; spin = 0; } if (++spin > 200000u) ms1(); return T * 375u; }
 uint32_t SYSTEM_TicksPerSec(void) { return 375000u; }
 void SYSTEM_WatchdogClear(void) { if (turn) pass(1); }                 /* the app's own loops */
-bool FMRX_PcmStart(void) { dac_on = 1; dq = 0; run = played = 0; return true; }
+bool FMRX_PcmStart(void) { pcm++; dac_on = 1; dq = 0; run = played = 0; return true; }
 uint32_t FMRX_PcmPut(const int16_t *x, uint32_t n) { (void)x; if (n > 512u - dq) n = 512u - dq; dq += n; return n; }
 uint32_t FMRX_PcmQueued(void) { return dq; }
 void FMRX_PcmStop(void) { dac_on = 0; dq = run = played = 0; }
@@ -109,7 +115,9 @@ static uint32_t st_save(uint32_t key, const void *b, uint32_t n) { kept_key = ke
 const void *SYS_Feature(uint16_t id, uint16_t rev)
 {
 	static const StorageFeature_t st = { sizeof st, 1, st_load, st_save, 0 };
-	(void)rev;
+	static const RxAudioFeature_t rx = { sizeof rx, 2, sim_rx_start, internal, sim_rx_open };
+	if (id == SYS_FEATURE_RX_AUDIO && rev == 2 && use_internal)
+		return &rx;
 	return id == SYS_FEATURE_STORE && !kept_none ? &st : 0;
 }
 EXPORT uint8_t flash[0x100000];                                      /* the apps' area of the external flash, 0x100000 on */
@@ -136,10 +144,16 @@ EXPORT void sim_state(uint32_t *o) { o[0] = frames; o[1] = s_vlost; o[2] = dry; 
 '''
 
 
+# RX_PHONE=1: a radio without the wire, on the internal input, and Listen on: the voice comes as with the wire, and goes to the phone
+STUB = '#define RX_PHONE %d\n' % (os.environ.get('RX_PHONE') == '1') + STUB
+
+
 def build(app, v, n, srcs):
     d = os.path.join(APPS, app)
     stub = os.path.join(OUT, app + '_stub.c')
     text = STUB % {'app': app + '.c', 'v': v, 'n': n}
+    if app == 'dmr':
+        text += 'EXPORT unsigned sim_lc(void) { return gDmr.lc_ok; }\n'
     if app == 'nxdn':                                        # as after a scan: the channel known, key 3
         text += '''EXPORT void sim_trunk(uint32_t cc, int ch, uint32_t f)
 { map_put((uint16_t)ch, f); s_nh = 1; s_hit[0].f = cc; s_hit[0].inv = false; key(KEY_3); }
@@ -340,6 +354,26 @@ c, vc = D['call'](262, 91, 1, 6, rng)
 packs = [bytes(int(''.join(map(str, (D['READ'][tuple(v)] + (0,) * 15)[i:i + 8])), 2) for i in range(0, 56, 8)) for v in va + vc]
 w = D['air'](D['base_station']([None] * 4 + a + [None] * 50 + c + [None] * 30, [], rng, 1), 25, rng)
 x = np.concatenate([(rng.standard_normal(12000) * 700).astype(np.int16), w])
+if '--rx-audio' in sys.argv:
+    L.WIRE_On.restype = ctypes.c_bool
+    counts = [ctypes.c_uint32.in_dll(L, n) for n in ('pc6', 'pcm', 'captures')]
+    selection = ctypes.c_uint32.in_dll(L, 'use_internal')
+    for busy in (True, False):
+        selection.value = 2 if busy else 1
+        for counter in counts:
+            counter.value = 0
+        L.sim_new(4, 9, 0)
+        signal(L, 45000000, x)
+        L.sim_squelch(500, len(x) // 24)
+        L.sim_open(45000000, L.sim_menu())
+        L.sim_run(len(x) // 24 + 500)
+        pc6, pcm, captures = (c.value for c in counts)
+        check(captures == 1 and not pc6 and not pcm and not state(L)['frames'] and (busy or L.sim_lc() > 0),
+              'DMR INTERNAL%s, %d starts, %d link control blocks, %d PC6 and %d PCM starts' %
+              (' busy' if busy else '', captures, L.sim_lc(), pc6, pcm))
+        L.sim_end()
+        check(not L.WIRE_On(), 'DMR released the sampler')
+    selection.value = 0
 for turn, mute in TURNS:
     L.sim_new(turn, 9, mute)
     signal(L, 45000000, x)

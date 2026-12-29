@@ -2,6 +2,13 @@
 // the radio, at most 60 characters (the radio shows 21 a row). Newest first. at: UTC, when it was written; it counts as
 // new for a radio whose build is older than that and a version that is newer. The apps' own are in appinfo.js (news).
 export const SYSTEM_NEWS = [
+  { at: '2026-12-28T23:30:00Z', text: 'Listen plays P25 and DMR voice without the wire mod' },
+  { at: '2026-12-28T22:10:00Z', text: 'P25, DMR and SSTV apps receive without the wire mod' },
+  { at: '2026-12-28T22:05:00Z', text: 'No voice on the speaker without the wire mod: call info' },
+  { at: '2026-12-28T22:00:00Z', text: 'Squelch: the noise after a station stops is cut at once' },
+  { at: '2026-12-28T21:55:00Z', text: 'PTT LATCH: tap PTT to keep transmitting, tap to stop' },
+  { at: '2026-12-28T21:50:00Z', text: 'Fixed: a scan stopped on a P25 or DMR call decodes it' },
+  { at: '2026-12-28T12:01:00Z', text: 'RX AUDIO in SYSTEM adds an internal input for SSTV' },
   { at: '2026-12-28T09:45:00Z', text: 'Fixed: FM sounds right again after DMR and other modes' },
   { at: '2026-12-28T09:40:00Z', text: 'Channels page: set DMR, P25 and other app modes' },
   { at: '2026-12-28T09:30:00Z', text: 'Turkish screens: Screen language in Radio options' },

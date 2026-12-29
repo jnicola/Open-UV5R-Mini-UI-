@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APPS = os.environ.get('UV5R_APPS') or os.path.join(os.path.dirname(ROOT), 'UV-5R-Mini-Apps')
 files = [f for e in ('c', 'cpp', 'h', 'hpp') for f in glob.glob(os.path.join(APPS, '*', '*.' + e))]
 text = {f: open(f, encoding='utf8', errors='replace').read() for f in files if os.path.basename(f) != 'wirecheck.h'}
-uses = sorted({os.path.basename(os.path.dirname(f)) for f, s in text.items() if re.search(r'\bWIRE_Start\(|analog_stream\(PIN_WIRE', s)})
+uses = sorted({os.path.basename(os.path.dirname(f)) for f, s in text.items() if re.search(r'\b(?:WIRE_Start|APP_RxStart|wv_start)\(|analog_stream\(PIN_WIRE', s)})
 have = {os.path.basename(os.path.dirname(f)): open(f, 'rb').read().replace(b'\r\n', b'\n') for f in files if os.path.basename(f) == 'wirecheck.h'}
 if not have:
     print('wirecheck_host: skipped (no apps checkout with wirecheck.h)')

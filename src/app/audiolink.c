@@ -1,5 +1,6 @@
 /* Open-UV5R-Mini: what the radio hears, to the phone. See app/audiolink.h. */
 #include "app/audiolink.h"
+#include "app/rxinput.h"
 #include "driver/wire.h"
 #include "radio/radio.h"
 
@@ -98,7 +99,7 @@ static void wire(bool on)
 	if (on) {
 		s_sum = s_dc = 0;
 		s_n4 = 0;
-		s_wire = WIRE_Start(tap);
+		s_wire = WIRE_StartRx(tap);
 	} else {
 		WIRE_Stop();
 		s_wire = false;
@@ -109,6 +110,8 @@ void AUDIO_Release(void) { wire(false); }
 
 void AUDIO_Tick(bool may_wire)
 {
+	if (s_on && may_wire && (RADIO_State() == RADIO_RX || RADIO_State() == RADIO_RX_OPEN))
+		RXIN_Need();                     /* with a station on too: a constant one never closes the squelch, and Listen heard an absent wire */
 	wire(s_on && may_wire && RADIO_State() == RADIO_RX_OPEN && (s_wire || !WIRE_On()));
 }
 

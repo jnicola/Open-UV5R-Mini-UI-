@@ -44,6 +44,15 @@ void SYSTEM_DelayMs(uint32_t ms)
 	}
 }
 
+static bool newer;                                        /* a system that looks for the wire itself */
+static int opened;
+static bool rx_open(const char *n, bool v) { opened += n && v; return true; }
+const void *SYS_Feature(uint16_t id, uint16_t rev)
+{
+	static const RxAudioFeature_t rx = { sizeof rx, RX_AUDIO_FEATURE_REV, 0, 0, rx_open };
+	return newer && id == SYS_FEATURE_RX_AUDIO && rev <= rx.rev ? &rx : 0;
+}
+
 static void run(int want, const char *what)              /* an opening of the app */
 {
 	uint32_t t0 = gAppsUptimeMs += 1000;
@@ -68,8 +77,8 @@ int main(void)
 	regs[0x30] = 0xBFF1; regs[0x47] = 0x6042; regs[0x48] = 0xB2BF; regs[0x2B] = 0x0100; regs[0x71] = 0x1234;
 	memcpy(was, regs, sizeof regs);
 	noise = 1;
-	level = 12.8; run(WC_WIRE, "a wire, the tone as on the radio with one");
-	level = 128; run(WC_WIRE, "ten times that");
+	level = 126; run(WC_WIRE, "a wire, the tone as on the radio with one");
+	level = 12.6; run(WC_WIRE, "a tenth of that");
 	level = 500; rest = 512; run(WC_WIRE, "the whole range"); rest = 470;
 	level = 5; hum = 40; run(WC_WIRE, "a weak tone in the mains' hum");
 	level = 0; run(WC_NONE, "no wire, hum on the pin");
@@ -85,6 +94,10 @@ int main(void)
 	assert(looks == n && s_wc == WC_NOT_YET);
 	wc_look(true); assert(looks == n + 1 && s_wc == WC_NONE);      /* a key before the first tick that looks */
 	wc_look(true); assert(looks == n + 1 && wc_tick(true) && !wc_tick(true));   /* once, and the title drawn once */
+	n = looks;
+	wc_open("P25", true); assert(!opened && s_wc == WC_NOT_YET);   /* an older system: the app looks, as above */
+	newer = true; wc_open("P25", true); wc_look(true);
+	assert(opened == 1 && looks == n && s_wc == WC_UNKNOWN && !wc_tick(true));   /* this one: it is asked, and the app does not look too */
 	puts("wirecheck_host: all passed");
 	return 0;
 }

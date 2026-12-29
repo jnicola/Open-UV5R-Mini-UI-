@@ -43,12 +43,19 @@ static int gain_db(uint16_t r)           /* as the chip's gain bits are describe
 static int level(void) { return rssi + 2 * gain_db(regs[0x13]); }
 uint16_t BK4819_GetRSSI(void) { return front ? (uint16_t)(level() < 0 ? 0 : level() > 511 ? 511 : level()) : rssi; }
 uint16_t BK4819_GetVoiceLevel(void) { return 0; }
+static uint8_t fm_noise;                 /* REG_65 */
+uint8_t BK4819_GetNoise(void) { return fm_noise; }
+static int sq_late;                      /* the chip's squelch still says open for so many reads */
 static uint16_t reg78;
 /* the chip's squelch as REG_0C bit 1: opens at REG_78's high byte, closes below its low byte */
 static bool chip_sq;
 static bool noise;                       /* loud, but the chip's squelch hears no signal */
 bool BK4819_SquelchOpen(void)
 {
+	if (sq_late > 0) {
+		sq_late--;
+		return chip_sq = true;
+	}
 	if (noise)
 		return chip_sq = false;
 	if (chip_sq ? rssi < (reg78 & 0xFFu) : rssi >= (reg78 >> 8))
@@ -446,6 +453,37 @@ int main(void)
 		ticks(30);
 		CHECK(RADIO_State() == RADIO_RX_OPEN && af == BK4819_AF_FM,
 		      "a steady signal a step under the open level is heard (the two are not one scale)");
+
+		/* the FM noise says it first: numbers of a radio (2026-12-28, tests/tail_app.c) */
+		unsigned open_raw = reg78 >> 8;
+		rssi = 20; ticks(20);
+		rssi = (uint16_t)(open_raw + 32u); fm_noise = 16;
+		ticks(20);
+		CHECK(af == BK4819_AF_FM, "a station is heard");
+		rssi = (uint16_t)(open_raw + 4u); fm_noise = 66; sq_late = 6; noise = true;   /* gone, and the empty channel over the open level */
+		ticks(1);
+		CHECK(af == BK4819_AF_FM, "one tick of noise is a crackle");
+		ticks(1);
+		CHECK(af == BK4819_AF_MUTE && RADIO_State() == RADIO_RX_OPEN, "gone: muted in 20 ms, the chip's squelch still open");
+		ticks(30);
+		CHECK(RADIO_State() == RADIO_RX, "and the squelch closes");
+		noise = false; fm_noise = 16; rssi = (uint16_t)(open_raw + 32u);
+		ticks(20);
+		fm_noise = 60;
+		ticks(50);
+		CHECK(af == BK4819_AF_FM, "a loud voice raises the noise, not the level: heard");
+		rssi = 20; ticks(20);
+		rssi = (uint16_t)(open_raw + 2u); fm_noise = 47;
+		ticks(20);
+		for (int i = 0; i < 200; i++) {                 /* a weak station: noisy, and the level goes up and down */
+			fm_noise = (uint8_t)(44 + i * 7 % 13);
+			rssi = (uint16_t)(open_raw + 2u - i % 3);
+			ticks(1);
+			if (af != BK4819_AF_FM)
+				break;
+		}
+		CHECK(af == BK4819_AF_FM && RADIO_State() == RADIO_RX_OPEN, "a weak, noisy station is not chopped");
+		fm_noise = 0;
 		rssi = 20;
 		ticks(20);
 	}

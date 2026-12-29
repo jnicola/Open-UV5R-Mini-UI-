@@ -15,6 +15,8 @@ import { systemNews, appNews } from './lib/news.js';
 import { APP_ROOM, RUN_KB, appPicture, appText, appAuthor } from './lib/appinfo.js';
 import { KINDS } from './lib/ufw.js';
 import { working } from './lib/working.js';
+import { countInstall } from './lib/installs.js';
+import { loadCounts, countOf, issuesUrl, reportUrl } from './lib/issues.js';
 import { idOf, modeOf, modesOf } from './lib/userapp.js';
 import { isApp, renderSwitches } from './lib/switches.js';
 import { GOOD_LAYOUT, radioInfo, askRadio, waitMenu, radioState, inSlot, bye, compare, holdBack, install, commitOf, scanArea, clearArea } from './lib/updater.js';
@@ -23,6 +25,7 @@ const $ = id => document.getElementById(id);
 const BASE = new URL('.', import.meta.url).href;
 const DAY = 24 * 3600 * 1000;
 let link = null, have = null, index = null, market = null, version = null, busy = false, own = null, ours = [];
+let counts = {};                         // the apps' issues (lib/issues.js)
 let after = () => {};                    // what to do when the radio restarts (remote.js)
 let show = 'all', search = '', cat = '', fresh = false, opened = null;   // the view, search, category ('' all), only not installed, the sheet's app
 const SHOW_MODS = new URLSearchParams(location.search).has('mods');   // apps needing a hardware change, not tried with it yet (ours.js HW)
@@ -96,6 +99,7 @@ const kb = n => (n / 1024).toFixed(1) + ' KB';
 const split = v => 'src/module/map.h' in v.files;
 // the radio's build and the site's newest, as commits of the site's index
 const here = () => (index && have && commitOf(index, have.build)) || null;
+const firmwareOf = () => { const c = here(); return have ? index.releases.find(r => r.sha === c?.sha)?.tag || have.build : ''; };
 const commit = sha => index?.commits.find(c => c.sha === sha) || null;
 function apps() {
   const h = here(), v = version && commit(version.sha);
@@ -185,6 +189,8 @@ function row(x) {
   if (x.state === 'old') tags.append(el('i', 'w', 'needs newer system'));
   if (x.state === 'builtin') tags.append(el('i', null, 'built in'));
   if (x.theirs) tags.append(el('i', null, 'from ' + x.label));
+  const open = tracked(x) && countOf(counts, x.name).open;
+  if (open) tags.append(iconed('app-issues', ISSUE, open, open === 1 ? '1 open issue' : open + ' open issues'));
   t.append(el('span', 'app-name', x.title), el('span', 'app-sum', summary(x)), tags);
   b.type = 'button';
   b.append(appPicture(x), t);
@@ -240,6 +246,27 @@ function sourceChoice(x) {
   return l;
 }
 
+// ours only: someone else's app has its own repository's issues
+const tracked = x => !x.repo && !x.theirs && x.state !== 'unknown';
+// drawn here, 16 units wide: GitHub's sign for an open issue, a circle with a dot; a thumb up, turned over for down
+const ISSUE = '<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/>';
+const THUMB = '<path d="M1.5 7h2.6v7H1.5zM4.1 7.4 7.3 1.6c1.2-.1 2 .8 1.8 2L8.7 6h4c1 0 1.7.9 1.5 1.9l-1 4.8c-.2.8-.8 1.3-1.6 1.3H6.4c-.9 0-1.5-.3-2.3-.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>';
+function iconed(cls, svg, n, say, href) {
+  const e = el(href ? 'a' : 'span', cls);
+  e.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${svg}</svg>`;
+  if (n) e.append(String(n));
+  e.setAttribute('aria-label', say); e.title = say;
+  if (href) { e.href = href; e.target = '_blank'; e.rel = 'noopener'; } else e.setAttribute('role', 'img');
+  return e;
+}
+function reports(x) {
+  const n = countOf(counts, x.name), p = el('p', 'app-reports'), ver = verText(x.mod?.ver || x.app.ver);
+  if (n.open) p.append(iconed('app-issues', ISSUE, n.open, n.open === 1 ? '1 open issue' : n.open + ' open issues', issuesUrl(x.name)));
+  p.append(iconed('', THUMB, n.works, 'It works on my radio' + (n.works ? ` (so far: ${n.radios})` : ''), reportUrl(x.name, ver, firmwareOf())),
+    iconed('down', THUMB, 0, 'It does not work: its issues on GitHub', issuesUrl(x.name)));
+  return p;
+}
+
 function card(x) {
   const c = el('article', 'app-card' + (picked.has(x.id) ? ' picked' : '')), b = el('div', 'app-body');
   const head = el('div', 'app-head');
@@ -261,6 +288,7 @@ function card(x) {
   const meta = el('p', 'app-meta', bits.join(' · '));
   meta.append(...appAuthor(x.author));
   b.append(meta);
+  if (tracked(x)) b.append(reports(x));
   if (x.sources) b.append(sourceChoice(x));
   const acts = el('div', 'app-acts');
   acts.append(...actions(x).map(a => a.button));
@@ -274,8 +302,8 @@ function card(x) {
 }
 
 function render() {
-  // Listen (remote.js) only with the AUDIO LINK app in the radio
-  document.getElementById('b-listen').hidden = !have?.all.some(m => m.name === 'AUDIO LINK');
+  // Listen (remote.js): the system sends the sound by itself, the AUDIO LINK app is not needed for it
+  document.getElementById('b-listen').hidden = !have;
   const list = apps(), box = $('a-cards');
   for (const id of [...picked.keys()]) if (!list.some(x => x.id === id && (picked.get(id) === 'remove' ? x.mod : x.state === 'available' || x.state === 'update' || x.state === 'old' || x.other || x.swap))) picked.delete(id);
   const p = have ? pending() : { system: false, ups: [] }, ups = p.ups, free = list.filter(x => x.state === 'available');
@@ -646,6 +674,7 @@ async function sendSystem(image, mods = null, removes = []) {
   held = new Set(split.held.map(m => m.id));
   msg('Sending. Keep the radio on.');
   await install(link, have, c, { system: c.system, mods: split.now, removes, old, log, progress: bar });
+  if (c.system) countInstall('update', kindOf());
   sent(c.system, split.held.length);
 }
 
@@ -776,6 +805,7 @@ const ready = (async () => {
   $('a-sysver').value = version?.sha || index?.head || '';
   setTimeout(listBranches);
   render();
+  loadCounts().then(c => { counts = c; render(); });
   if (index) setTimeout(() => prefetchToolchain(BASE), 3000);   // once the page is up
 })();
 

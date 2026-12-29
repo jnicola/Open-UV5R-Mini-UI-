@@ -1093,7 +1093,7 @@ void BT_Init(BT_ReceiveHandler_t on_receive)
 	}
 	s_rx = on_receive;
 	if (on_receive) {
-		if (s_ser || !start())
+		if ((s_ser && s_on) || !start())   /* off though it is wanted: BTLE_Reserve stopped it for an app that then did not use it */
 			return;
 		s_ser = 1;
 		s_conn = 0;

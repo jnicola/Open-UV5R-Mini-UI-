@@ -275,7 +275,7 @@ $('b-listen').addEventListener('click', async () => {
   $('b-listen').textContent = 'Stop';
   try {
     const r = await link.cmd('audio 1');
-    if (!/1/.test(r.join(' '))) throw new Error('no AUDIO LINK in this build');
+    if (!/1/.test(r.join(' '))) throw new Error('the firmware in the radio is too old for it, or was built without it');
   } catch (e) { listenOff(); msg('Listen: ' + e.message, 'bad'); }
 });
 $('b-cable').addEventListener('click', () => { document.body.classList.remove('choosing'); connect('cable'); });

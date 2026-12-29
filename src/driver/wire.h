@@ -19,6 +19,27 @@
 
 typedef void (*WireTap_t)(const int16_t *x, uint32_t n);
 
+/* SSTV, Listen and the optional decoder interface share the selected input.
+ * Legacy WIRE_Start users expect PC6 and simultaneous PCM playback. */
+enum { RX_AUDIO_AUTO, RX_AUDIO_INTERNAL, RX_AUDIO_WIRE, RX_AUDIO_COUNT };   /* as saved (app.c): the order stays */
+extern uint8_t gRxAudio;
+/* AUTO takes the wire if app/rxinput.h found it, and PC6 as long as nobody has looked. */
+enum { WIRE_NOT_LOOKED, WIRE_THERE, WIRE_NONE };
+extern uint8_t gWireFound;
+bool     WIRE_StartRx(WireTap_t tap);
+bool     WIRE_OnInternal(void);          /* the sampler runs on the internal input */
+#define RX_AUDIO_FEATURE_REV 2u
+/* Start once, then use WIRE_Count, WIRE_Filled and WIRE_Stop as usual.
+ * internal() reports the current capture or, when idle, the next input.
+ * The right DAC is unavailable for speech during internal capture. */
+typedef struct {
+	uint16_t size, rev;
+	bool (*start)(WireTap_t tap);
+	bool (*internal)(void);
+	bool (*open)(const char *name, bool voice);   /* RXIN_Open (app/rxinput.h): looks for the wire and says what it found */
+} RxAudioFeature_t;
+extern const RxAudioFeature_t RX_AUDIO_FEATURE;
+
 bool     WIRE_Start(WireTap_t tap);      /* false: it already runs for another */
 void     WIRE_Stop(void);
 void     WIRE_Irq(void);                 /* its interrupt on again, if it runs: the DAC opening or closing puts every interrupt off (fmrx.c) */

@@ -104,6 +104,7 @@ void         RADIO_RxSleep(void);           /* the receiver (BK4819) asleep unti
 bool         RADIO_RxAsleep(void);
 /* Spectrum: audio off, the squelch idle; RADIO_ProbeRssi(f) tunes to f, waits settle_us and reads the raw RSSI;
  * RADIO_ProbeEnd tunes back to gVfo (RADIO_Apply). */
+extern bool  gRadioNoSpeaker;               /* a decoder has the internal input (driver/wire.h): the squelch leaves the speaker off */
 void         RADIO_ProbeBegin(void);
 uint16_t     RADIO_ProbeRssi(uint32_t freq, uint16_t settle_us);
 void         RADIO_ProbeEnd(void);
